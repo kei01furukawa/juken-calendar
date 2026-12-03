@@ -77,7 +77,34 @@ table.cal .sat{background:var(--sat)}
 table.cal .sun{background:var(--sun)}
 table.cal td.today,table.cal th.today{box-shadow:inset 2px 0 0 #2457a7,inset -2px 0 0 #2457a7}
 table.cal td.conf{outline:2px solid #e02424;outline-offset:-2px}
-table.cal .sch{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+table.cal .sch{font-size:11px;font-weight:600;white-space:normal;line-height:1.15;overflow:hidden;max-width:0;padding:1px 2px;word-break:break-all}
+.seg{display:inline-flex;border:1px solid var(--pri);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:#fff;color:var(--pri);padding:6px 12px;font-size:13px;cursor:pointer}
+.seg button.on{background:var(--pri);color:#fff}
+.jump{margin:0 0 6px}
+.mwrap{max-width:760px}
+.mnav{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:6px}
+.mtabs{display:flex;gap:4px}
+.mtabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font-size:14px;cursor:pointer}
+.mtabs button.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
+.mhead{text-align:center;font-size:12px;color:var(--muted);padding:2px 0}
+.mhead.sat{color:#1d4f91}.mhead.sun{color:#b3261e}
+.mday{min-height:66px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:2px 3px;text-align:left;display:flex;flex-direction:column;align-items:stretch;gap:1px;cursor:pointer;font:inherit;color:inherit;min-width:0}
+.mday.blank{visibility:hidden}
+.mday.sat{background:var(--sat)}.mday.sun{background:var(--sun)}
+.mday .dn{font-size:12px;font-weight:700;line-height:1.3}
+.mday.sat .dn{color:#1d4f91}.mday.sun .dn{color:#b3261e}
+.mday.today{border:2px solid var(--pri)}
+.mday.sel{box-shadow:0 0 0 2px #f5b301 inset}
+.mday.conf{outline:2px solid #e02424;outline-offset:-2px}
+.mday.past{opacity:.6}
+.mday .sb{font-size:9px;line-height:1.15;border-radius:3px;padding:0 2px;white-space:normal;word-break:break-all;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mday .sbar{display:block;height:5px;border-radius:3px;margin:2px 0}
+.mday .mks{display:flex;flex-wrap:wrap;gap:1px;align-items:center}
+.mday .mk{font-size:10px;min-width:1.4em;margin:0;padding:0 2px}
+.mday .cnt{font-size:9px;color:var(--muted);margin-right:2px}
+.mdetail{margin-top:8px}
 .sch0{background:#cdeef7}.sch1{background:#e8f3b8}.sch2{background:#cfe0ff}.sch3{background:#e1d7ff}.sch4{background:#ffe0c2}.sch5{background:#d9f2df}
 /* リスト */
 .daygrp{border-top:1px solid var(--line);padding:8px 2px}
@@ -118,8 +145,11 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
 #print-area{display:none}
 @media (max-width:700px){
   main{padding:8px}
-  table.cal .lab{min-width:140px;max-width:140px;font-size:11px}
-  table.cal th,table.cal td{min-width:30px}
+  table.cal .lab{min-width:112px;max-width:112px;font-size:10.5px;padding:2px 4px}
+  table.cal th,table.cal td{min-width:28px}
+  .mday{min-height:58px}
+  .legend{font-size:11px;gap:4px 8px;margin:4px 0 6px}
+  .legend .mk{font-size:10px}
   .daygrp .d{width:72px}
 }
 /* 印刷（A3横） */
@@ -363,6 +393,7 @@ const S = {
   tab: null, sub: 'cal', target: null, cls: 1,
   q: '', qArea: '', qShz: false, qMode: 'all', selUniv: null,
   dateSel: null, gridAll: false, pendingImport: null,
+  calMode: window.innerWidth < 700 ? 'month' : 'wide', month: null, selDay: null,
 };
 
 // ===== データ =====
@@ -605,7 +636,14 @@ function render() {
     else if (S.tab === 'admin') h = adminView();
     else if (S.tab === 'set') h = settingsView();
   }
+  // 再描画しても、入力中の文字・カーソル位置を失わないようにする
+  const saved = {}; P.querySelectorAll('input[id]').forEach(i => { if (i.type !== 'file' && i.type !== 'checkbox') saved[i.id] = i.value; });
+  const ae = document.activeElement && P.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null;
+  const act = ae ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
   P.innerHTML = h;
+  Object.entries(saved).forEach(([id, v]) => { const i = P.querySelector('#' + id); if (i) i.value = v; });
+  if (saved.q !== undefined && P.querySelector('#q')) S.q = saved.q;
+  if (act) { const i = P.querySelector('#' + act.id); if (i) { i.focus(); try { i.setSelectionRange(act.s, act.e); } catch (_) { } } }
   const cw = P.querySelector('.calwrap');
   if (cw) { if (keepScroll !== null && S.lastView === S.tab + S.sub + S.target + S.cls) cw.scrollLeft = keepScroll; else scrollToFocus(cw); }
   S.lastView = S.tab + S.sub + S.target + S.cls;
@@ -628,10 +666,26 @@ function scrollToFocus(cw) {
 const legendHTML = () => `<div class="legend">${Object.keys(MARKS).map(t => `<span>${mk(t)} ${MARK_NAMES[t]}</span>`).join('')}<span><span class="mk" style="outline:2px solid #e02424">試</span> 試験日の重なり</span></div>`;
 
 // --- カレンダー ---
+const CAL_MONTHS = ['2026-12', '2027-01', '2027-02', '2027-03'];
+function calModeBar() {
+  return `<div class="seg"><button data-act="calmode" data-m="month" class="${S.calMode === 'month' ? 'on' : ''}">月ごと</button><button data-act="calmode" data-m="wide" class="${S.calMode === 'wide' ? 'on' : ''}">横長（全期間）</button></div>`;
+}
 function calView(t) {
   if (!t) return '';
   const es = sortEntries(t.entries || []);
   const conf = conflictDays(es);
+  const confDays = [...conf].filter(d => es.some(e => entryEvents(e).some(x => x.date === d && (x.t === '試' || x.t === '試2'))));
+  const empty = es.length ? '' : `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
+  return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
+    ${legendHTML()}
+    ${confDays.length ? `<div class="err">試験日が重なっている日があります（赤枠）：${confDays.map(fmt).join('、')}</div>` : ''}
+    ${S.calMode === 'month' ? monthView(es, conf) : wideView(es, conf)}`;
+}
+function jumpBar() {
+  const today = todayISO();
+  return `<div class="row jump">${CAL_MONTHS.map(m => `<button class="btn sm sub" data-act="jump" data-d="${m}-01">${+m.slice(5)}月</button>`).join('')}${inRange(today) ? `<button class="btn sm sub" data-act="jump" data-d="${today}">今日</button>` : ''}</div>`;
+}
+function wideView(es, conf) {
   const today = todayISO();
   let months = '', days = '', wds = '';
   let cur = null, span = 0;
@@ -642,7 +696,7 @@ function calView(t) {
     days += `<th class="${cls}" data-d="${d}">${+d.slice(8)}</th>`; wds += `<th class="${cls}">${WD[w]}</th>`;
   });
   flush();
-  // 主なスケジュール
+  // 主なスケジュール（2行まで折り返して全部表示する）
   let sch = '<td class="lab"><b>主なスケジュール</b></td>';
   for (let i = 0; i < DAYS.length;) {
     const d = DAYS[i]; const k = S.schedule.findIndex(it => d >= it.start && d <= (it.end || it.start));
@@ -656,11 +710,43 @@ function calView(t) {
       DAYS.map(d => { const w = wdOf(d); const ts = by[d] || []; const c = (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + (d === today ? ' today' : '') + (ts.some(x => x === '試' || x === '試2') && conf.has(d) ? ' conf' : '');
         return `<td class="${c}">${ts.map(mk).join('')}</td>`; }).join('') + '</tr>';
   }).join('');
-  const empty = es.length ? '' : `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
-  return `${empty}<div class="row" style="justify-content:space-between">${legendHTML()}<button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
-    ${conf.size ? `<div class="err">試験日が重なっている日があります（赤枠）：${[...conf].filter(d => es.some(e => entryEvents(e).some(x => x.date === d && (x.t === '試' || x.t === '試2')))).map(fmt).join('、')}</div>` : ''}
-    <div class="calwrap"><table class="cal"><thead><tr><th class="lab" rowspan="3">入試（名前を押すと詳細）</th>${months}</tr><tr>${days}</tr><tr>${wds}</tr></thead>
+  return `${jumpBar()}<div class="calwrap"><table class="cal"><thead><tr><th class="lab" rowspan="3">入試（名前を押すと詳細）</th>${months}</tr><tr>${days}</tr><tr>${wds}</tr></thead>
     <tbody><tr>${sch}</tr>${rows}</tbody></table></div>`;
+}
+// --- 月ごと（スマホ向け。横スクロールなし） ---
+function monthView(es, conf) {
+  const today = todayISO();
+  if (!CAL_MONTHS.includes(S.month)) S.month = focusDate().slice(0, 7);
+  const [y, m] = S.month.split('-').map(Number);
+  const nDays = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay();
+  const by = {}; es.forEach(e => entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push({ ...x, e })));
+  const ORDER = ['試', '試2', '出', '郵', '合', '合2', '入'];
+  const ds = Array.from({ length: nDays }, (_, i) => `${S.month}-${String(i + 1).padStart(2, '0')}`);
+  if (!S.selDay || S.selDay.slice(0, 7) !== S.month) S.selDay = ds.find(d => d >= today && by[d]) || (ds.includes(today) ? today : (ds.find(d => by[d]) || ds[0]));
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<div class="mday blank"></div>');
+  ds.forEach(d => {
+    const w = wdOf(d);
+    const its = S.schedule.map((it, k) => [it, k]).filter(([it]) => d >= it.start && d <= (it.end || it.start));
+    const evs = by[d] || [];
+    const kinds = ORDER.filter(t => evs.some(x => x.t === t)).map(t => { const n = evs.filter(x => x.t === t).length; return mk(t) + (n > 1 ? `<span class="cnt">${n}</span>` : ''); }).join('');
+    const isConf = conf.has(d) && evs.some(x => x.t === '試' || x.t === '試2');
+    cells.push(`<button class="mday ${w === 6 ? 'sat' : w === 0 ? 'sun' : ''} ${d === today ? 'today' : ''} ${d === S.selDay ? 'sel' : ''} ${isConf ? 'conf' : ''} ${d < today ? 'past' : ''}" data-act="day" data-d="${d}">
+      <span class="dn">${+d.slice(8)}</span>${its.map(([it, k]) => (d === it.start || w === 0 || d.endsWith('-01')) ? `<span class="sb sch${k % 6}">${esc(it.label)}</span>` : `<span class="sbar sch${k % 6}" title="${esc(it.label)}"></span>`).join('')}<span class="mks">${kinds}</span></button>`);
+  });
+  while (cells.length % 7) cells.push('<div class="mday blank"></div>');
+  const i = CAL_MONTHS.indexOf(S.month);
+  // 選んだ日の内容
+  const sd = S.selDay;
+  const sitems = S.schedule.filter(it => sd >= it.start && sd <= (it.end || it.start)).map(it => `<div class="evline"><span class="pill">${esc(it.label)}</span></div>`).join('');
+  const sevs = (by[sd] || []).sort((a, b) => ORDER.indexOf(a.t) - ORDER.indexOf(b.t)).map(x => `<div class="evline">${mk(x.t)}<div data-act="detail" data-k="${esc(x.e.k)}" style="cursor:pointer">${entryLabel(x.e)}${(x.t === '試' || x.t === '試2') && conf.has(sd) ? ' <b style="color:#b3261e">重なり</b>' : ''}</div></div>`).join('');
+  return `<div class="mwrap">
+    <div class="mnav"><button class="btn sm sub" data-act="mprev" ${i <= 0 ? 'disabled' : ''}>◀</button>
+      <div class="mtabs">${CAL_MONTHS.map(mm => `<button data-act="month" data-m="${mm}" class="${mm === S.month ? 'on' : ''}">${+mm.slice(5)}月</button>`).join('')}</div>
+      <button class="btn sm sub" data-act="mnext" ${i >= CAL_MONTHS.length - 1 ? 'disabled' : ''}>▶</button></div>
+    <div class="mgrid">${WD.map((w, k) => `<div class="mhead ${k === 6 ? 'sat' : k === 0 ? 'sun' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
+    <div class="card mdetail"><b>${fmt(sd)}${sd === today ? '（今日）' : ''}</b>${sitems}${sevs || (sitems ? '' : '<p class="muted small">この日の予定はありません。</p>')}</div>
+    <p class="muted small">日付を押すと、その日の予定が下に出ます。左右にスワイプしても月を切り替えられます。</p></div>`;
 }
 
 // --- 日付順 ---
@@ -828,7 +914,8 @@ async function changePw() {
     const u = auth.currentUser;
     await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur));
     await updatePassword(u, n1);
-    toast('パスワードを変更しました'); render();
+    ['#p-cur', '#p-new', '#p-new2'].forEach(x => { if ($(x)) $(x).value = ''; });
+    toast('パスワードを変更しました');
   } catch (e) { toast(errText(e)); }
 }
 
@@ -921,7 +1008,7 @@ function gridView() {
   const names = list.filter(s => !s._new);
   return `<div class="card"><div class="row">${classSelect()}<b>登録 ${reg} / ${CONFIG.maxNo}人</b><label class="small"><input type="checkbox" data-chg="gridAll" ${S.gridAll ? 'checked' : ''}> 試験日以外（出願・発表・手続）も表示</label></div>
     <p class="muted small">手元の名簿と見比べて、氏名の入力ミスや心当たりのない登録がないか確認してください。名前を押すとその生徒の画面に移ります。</p></div>
-    <div class="calwrap"><table class="grid"><thead><tr><th class="nm">番号・氏名</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+    ${jumpBar()}<div class="calwrap"><table class="grid"><thead><tr><th class="nm">番号・氏名</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function exportRows(cls) {
   const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '大学', '学部', '学科', '方式', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送出願締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新']];
@@ -1061,7 +1148,7 @@ function printCalendar() {
       const cls = d => { if (!d) return 'none'; const w = wdOf(d); return w === 6 ? 'sat' : w === 0 ? 'sun' : ''; };
       let sch = '';
       for (let i = 0; i < 31;) { const d = ds[i]; const k = d ? S.schedule.findIndex(it => d >= it.start && d <= (it.end || it.start)) : -1;
-        if (k >= 0) { const it = S.schedule[k]; let c = 0; while (i + c < 31 && ds[i + c] && ds[i + c] <= (it.end || it.start)) c++; sch += `<td colspan="${c}" class="sch${k % 6}" style="font-size:6.5pt">${esc(it.label)}</td>`; i += c; }
+        if (k >= 0) { const it = S.schedule[k]; let c = 0; while (i + c < 31 && ds[i + c] && ds[i + c] <= (it.end || it.start)) c++; sch += `<td colspan="${c}" class="sch${k % 6}" style="font-size:6.5pt;white-space:normal;line-height:1.05">${esc(it.label)}</td>`; i += c; }
         else { sch += `<td class="${cls(d)}"></td>`; i++; } }
       const rows = Array.from({ length: 8 }, (_, r) => { const e = pg[r]; if (!e) return `<tr><td class="plab"></td>${ds.map(d => `<td class="${cls(d)}"></td>`).join('')}</tr>`;
         const by = {}; entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push(x.t));
@@ -1095,11 +1182,16 @@ document.addEventListener('click', async ev => {
     case 'ack': await updateEntry(k, e => { delete e.chg; return e; }); break;
     case 'detail': detailModal(k); break;
     case 'print': printCalendar(); break;
+    case 'calmode': S.calMode = a.dataset.m; S.lastView = null; render(); break;
+    case 'month': S.month = a.dataset.m; render(); break;
+    case 'mprev': case 'mnext': { const i = CAL_MONTHS.indexOf(S.month) + (a.dataset.act === 'mnext' ? 1 : -1); if (i >= 0 && i < CAL_MONTHS.length) { S.month = CAL_MONTHS[i]; render(); } break; }
+    case 'day': S.selDay = a.dataset.d; render(); break;
+    case 'jump': { const cw = document.querySelector('.calwrap'); const th = cw && cw.querySelector(`th[data-d="${a.dataset.d}"]`); const lab = cw && cw.querySelector('.lab, .nm'); if (th) cw.scrollTo({ left: Math.max(0, th.offsetLeft - (lab ? lab.offsetWidth : 0)), behavior: 'smooth' }); break; }
     case 'pw': await changePw(); break;
     case 'reset': await resetStudent(); break;
     case 'rename': await renameStudent(); break;
     case 'wipe': await wipeStudent(); break;
-    case 'gostu': ev.preventDefault(); S.target = a.dataset.h; S.cls = +a.dataset.h[1]; S.tab = 'stu'; S.sub = 'cal'; render(); window.scrollTo(0, 0); break;
+    case 'gostu': ev.preventDefault(); S.target = a.dataset.h; S.cls = +a.dataset.h[1]; S.tab = 'stu'; S.sub = 'cal'; S.month = null; S.selDay = null; render(); window.scrollTo(0, 0); break;
     case 'dprev': S.dateSel = S.dateSel > CONFIG.start ? addDays(S.dateSel, -1) : S.dateSel; render(); break;
     case 'dnext': S.dateSel = S.dateSel < CONFIG.end ? addDays(S.dateSel, 1) : S.dateSel; render(); break;
     case 'xlsx': await exportXLSX(); break;
@@ -1118,12 +1210,20 @@ document.addEventListener('change', ev => {
   else if (k === 'qArea') { S.qArea = c.value; renderAddResults(); }
   else if (k === 'qMode') { S.qMode = c.value; renderAddResults(); }
   else if (k === 'qShz') { S.qShz = c.checked; renderAddResults(); }
-  else if (k === 'cls') { S.cls = +c.value; S.target = null; render(); }
-  else if (k === 'target') { S.target = c.value; render(); }
+  else if (k === 'cls') { S.cls = +c.value; S.target = null; S.month = null; S.selDay = null; render(); }
+  else if (k === 'target') { S.target = c.value; S.month = null; S.selDay = null; render(); }
   else if (k === 'dateSel') { if (inRange(c.value)) { S.dateSel = c.value; render(); } }
   else if (k === 'gridAll') { S.gridAll = c.checked; render(); }
   else if (k === 'outCls') { S.outCls = +c.value; render(); }
 });
+// 月ごと表示：左右スワイプで月を切り替える
+let swX = null, swY = null;
+document.addEventListener('touchstart', ev => { if (!ev.target.closest('.mgrid')) { swX = null; return; } swX = ev.touches[0].clientX; swY = ev.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchend', ev => {
+  if (swX === null) return;
+  const dx = ev.changedTouches[0].clientX - swX, dy = ev.changedTouches[0].clientY - swY; swX = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { const i = CAL_MONTHS.indexOf(S.month) + (dx < 0 ? 1 : -1); if (i >= 0 && i < CAL_MONTHS.length) { S.month = CAL_MONTHS[i]; render(); } }
+}, { passive: true });
 document.addEventListener('input', ev => { if (ev.target.id === 'q') { S.q = ev.target.value; renderAddResults(); } });
 $('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') closeModal(); });
 </script>
