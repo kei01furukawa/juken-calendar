@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>受験カレンダー</title>
+<style>
+:root{
+  --ink:#1f2933; --muted:#5f6b7a; --line:#d5dbe3; --bg:#f6f8fb; --card:#fff;
+  --pri:#2457a7; --pri-soft:#e8effa; --danger:#b3261e; --ok:#1e6b2a;
+  --sat:#eef3ff; --sun:#fff0f0;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif;color:var(--ink);background:var(--bg);font-size:15px;line-height:1.6}
+button,input,select{font:inherit}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;background:var(--pri);color:#fff}
+header.top .brand{font-weight:700;font-size:18px;letter-spacing:.05em}
+header.top .who{font-size:13px;opacity:.95;text-align:right}
+main{max-width:1280px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:12px}
+h2{font-size:17px;margin:0 0 10px}
+h3{font-size:15px;margin:14px 0 8px}
+.muted{color:var(--muted);font-size:13px}
+.small{font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grow{flex:1}
+label.f{display:block;margin:10px 0 4px;font-size:13px;color:var(--muted)}
+input[type=text],input[type=password],input[type=date],select{padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;min-width:0}
+input.w100{width:100%}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;border:1px solid var(--pri);background:var(--pri);color:#fff;cursor:pointer;font-size:14px;white-space:nowrap}
+.btn:hover{filter:brightness(1.07)}
+.btn.sub{background:#fff;color:var(--pri)}
+.btn.warn{background:#fff;color:var(--danger);border-color:var(--danger)}
+.btn.sm{padding:4px 10px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:default}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line);margin-bottom:12px}
+.tabs button{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;font-size:14px}
+.tabs button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:700}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
+.subtabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
+.subtabs button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.notice{background:#fff8e1;border:1px solid #f0d58a;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.err{background:#fdecea;border:1px solid #f1b0ab;color:#8c1d18;border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
+.okmsg{background:#e9f6ea;border:1px solid #a9d8ad;color:#1e5b25;border-radius:8px;padding:10px 12px;font-size:14px;margin:10px 0}
+.login-wrap{max-width:440px;margin:30px auto}
+.badge{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;margin-left:4px;vertical-align:1px;border:1px solid}
+.b-kyo{color:#0b5e75;border-color:#8cc8d8;background:#e6f5f9}
+.b-shz{color:#7a4b00;border-color:#e6c27a;background:#fff6e0}
+.b-chg{color:#fff;border-color:#c2410c;background:#c2410c}
+.b-gone{color:#fff;border-color:#6b7280;background:#6b7280}
+.b-nodate{color:#555;border-color:#bbb;background:#f2f2f2}
+/* 記号 */
+.mk{display:inline-block;min-width:1.6em;text-align:center;font-size:12px;font-weight:700;border-radius:4px;padding:0 3px;line-height:1.5;margin:1px}
+.mk-web{background:#e3eefc;color:#1d4f91}
+.mk-mail{background:#dff3f0;color:#0f6b63}
+.mk-ex{background:#fde2e1;color:#b3261e}
+.mk-ex2{background:#fdebd3;color:#9a4d00}
+.mk-p{background:#e2f4e3;color:#1e6b2a}
+.mk-p2{background:#e2f4e3;color:#1e6b2a}
+.mk-pr{background:#efe6fb;color:#5b2c9c}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);margin:6px 0 10px}
+/* カレンダー */
+.calwrap{overflow:auto;border:1px solid var(--line);border-radius:8px;background:#fff;max-height:75vh}
+table.cal{border-collapse:separate;border-spacing:0;font-size:12px}
+table.cal th,table.cal td{border-right:1px solid #e3e7ee;border-bottom:1px solid #e3e7ee;text-align:center;padding:0;min-width:34px;height:30px}
+table.cal thead th{position:sticky;background:#f7f9fc;z-index:2;font-weight:600}
+table.cal thead tr:nth-child(1) th{top:0;height:24px}
+table.cal thead tr:nth-child(2) th{top:24px;height:20px}
+table.cal thead tr:nth-child(3) th{top:44px;height:20px}
+table.cal .lab{position:sticky;left:0;z-index:1;background:#fff;text-align:left;padding:3px 8px;min-width:230px;max-width:230px;font-size:12px;line-height:1.35;cursor:pointer}
+table.cal thead .lab{z-index:3;background:#f7f9fc;cursor:default}
+table.cal .m1{background:#dfe9f8}
+table.cal .m2{background:#fde5c8}
+table.cal .m3{background:#f8dcef}
+table.cal .m12{background:#e3f1e1}
+table.cal .sat{background:var(--sat)}
+table.cal .sun{background:var(--sun)}
+table.cal td.today,table.cal th.today{box-shadow:inset 2px 0 0 #2457a7,inset -2px 0 0 #2457a7}
+table.cal td.conf{outline:2px solid #e02424;outline-offset:-2px}
+table.cal .sch{font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+.sch0{background:#cdeef7}.sch1{background:#e8f3b8}.sch2{background:#cfe0ff}.sch3{background:#e1d7ff}.sch4{background:#ffe0c2}.sch5{background:#d9f2df}
+/* リスト */
+.daygrp{border-top:1px solid var(--line);padding:8px 2px}
+.daygrp .d{font-weight:700;width:96px;flex:none}
+.daygrp.past{opacity:.55}
+.daygrp.today .d{color:var(--pri)}
+.evline{display:flex;gap:8px;align-items:flex-start;margin:2px 0}
+/* 表 */
+table.tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
+table.tbl th,table.tbl td{border:1px solid var(--line);padding:5px 7px;text-align:left;vertical-align:top}
+table.tbl th{background:#f3f6fa;font-weight:600}
+table.tbl tr.grp td{background:#f7f9fc;font-weight:700}
+.tblwrap{overflow:auto}
+.ulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin-top:8px}
+.ulist button{text-align:left;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer}
+.ulist button:hover{border-color:var(--pri)}
+.ulist button.on{border-color:var(--pri);background:var(--pri-soft)}
+.entry{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:#fff}
+.entry .t{font-weight:700}
+.kv{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-top:4px}
+.pill{display:inline-block;padding:1px 8px;border-radius:999px;background:#eef2f7;font-size:12px;margin:2px}
+/* クラス一覧 */
+table.grid{border-collapse:separate;border-spacing:0;font-size:11px;background:#fff}
+table.grid th,table.grid td{border-right:1px solid #e6e9ef;border-bottom:1px solid #e6e9ef;min-width:26px;height:24px;text-align:center;padding:0}
+table.grid thead th{position:sticky;top:0;background:#f7f9fc;z-index:2}
+table.grid .nm{position:sticky;left:0;background:#fff;z-index:1;text-align:left;padding:2px 6px;min-width:150px;white-space:nowrap;cursor:pointer}
+table.grid thead .nm{z-index:3;background:#f7f9fc}
+table.grid tr.unreg .nm{color:#9aa3ae}
+/* モーダル・トースト */
+#modal{position:fixed;inset:0;background:rgba(20,30,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
+#modal[hidden]{display:none}
+#modal .mbox{background:#fff;border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;z-index:60;pointer-events:none}
+#toast.on{opacity:.95}
+footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--muted);font-size:12px}
+.progress{height:10px;background:#e5e9f0;border-radius:6px;overflow:hidden;margin:8px 0}
+.progress>div{height:100%;background:var(--pri);width:0}
+#print-area{display:none}
+@media (max-width:700px){
+  main{padding:8px}
+  table.cal .lab{min-width:140px;max-width:140px;font-size:11px}
+  table.cal th,table.cal td{min-width:30px}
+  .daygrp .d{width:72px}
+}
+/* 印刷（A3横） */
+@page{size:A3 landscape;margin:8mm}
+@media print{
+  body{background:#fff}
+  body>*:not(#print-area){display:none !important}
+  #print-area{display:block}
+  .ppage{page-break-after:always;break-after:page;font-size:8pt;color:#000}
+  .ppage:last-child{page-break-after:auto;break-after:auto}
+  .phead{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:2mm}
+  .phead .pt{font-size:15pt;font-weight:700}
+  .phead .pl{font-size:8pt}
+  table.pcal{border-collapse:collapse;width:100%;table-layout:fixed;margin-bottom:2.2mm}
+  table.pcal th,table.pcal td{border:0.3mm solid #8aa0c0;height:5.6mm;text-align:center;padding:0;font-size:7.5pt;overflow:hidden;white-space:nowrap}
+  table.pcal col.pc-lab{width:64mm}
+  table.pcal td.plab{text-align:left;padding-left:1mm;font-size:7pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  table.pcal th{background:#eaf0fa}
+  table.pcal .sat{background:#eef3ff}
+  table.pcal .sun{background:#fff0f0}
+  table.pcal .none{background:#ddd}
+  table.pcal .mon{font-size:10pt;font-weight:700}
+  .mk{font-size:8pt;padding:0 1px;min-width:0;margin:0}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">受験カレンダー</div>
+  <div class="who" id="who"></div>
+</header>
+<main>
+  <section id="v-loading" class="card">読み込み中…</section>
+  <section id="v-login" hidden></section>
+  <section id="v-app" hidden>
+    <nav class="tabs" id="tabs"></nav>
+    <div id="panel"></div>
+  </section>
+</main>
+<footer class="foot" id="foot">入試日程は河合塾の資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。</footer>
+<div id="modal" hidden><div class="mbox" id="mbody"></div></div>
+<div id="toast"></div>
+<div id="print-area"></div>
+
+<script>
+// 河合塾「2027_私立全データ」シートを、受験カレンダー用の大学別データに変換する
+// ブラウザ（管理画面）とNode（検証）の両方で使う
+(function (root) {
+  'use strict';
+
+  // 推薦・総合型などを除くためのキーワード（方式名・連番名に含まれていたら除外）
+  const EXCLUDE_WORDS = ['推薦', '総合', 'ＡＯ', 'AO', '指定校', '帰国', '社会人', '留学生', '特別'];
+  // 1つ目の試験日がこの月なら除外（9〜12月実施＝推薦・総合型とみなす）
+  const EXCLUDE_MONTHS = ['09', '10', '11', '12'];
+
+  // 見出し行（3行目）の列位置。A列＝0
+  const COL = {
+    code: 1, seq: 2, univ: 3, fac: 4, dept: 5, kyo: 6, method: 7, seqName1: 8, seqName2: 9,
+    webEnd: 12, mailEnd: 16, mailFlag: 17,
+    exam1: 18, // 試験日1〜10は18,20,...,36
+    p1Kubun: 38, p1: 39, ex2Start: 41, ex2End: 42, p2: 44, proc: 47,
+    pref: 53, keiName: 56, hensaB: 60,
+  };
+  const EXPECT = { 1: '大学コード', 2: '連番', 3: '大学名', 4: '学部名', 5: '組織名', 7: '方式名', 18: '試験日１', 36: '試験日１０', 47: '締切日', 53: '県名', 60: 'B' };
+
+  const s = v => (v === null || v === undefined) ? '' : String(v).trim();
+  const md = v => { const t = s(v); return /^\d{2}\/\d{2}$/.test(t) ? t : ''; };
+
+  // rows: シートを2次元配列にしたもの（A列から）
+  function convertKawaiRows(rows) {
+    let hi = -1, off = 0;
+    for (let i = 0; i < Math.min(rows.length, 12); i++) {
+      const r = rows[i] || [];
+      const j = r.findIndex(x => s(x) === '大学コード');
+      if (j >= 0 && r.some(x => s(x) === '試験日１')) { hi = i; off = j - COL.code; break; }
+    }
+    if (hi < 0) throw new Error('見出し行が見つかりません。シート「2027_私立全データ」が入ったExcelを選んでください。');
+    const H = rows[hi];
+    for (const [k, v] of Object.entries(EXPECT)) {
+      if (s(H[off + Number(k)]) !== v) throw new Error(`列の並びが想定と違います（「${v}」の列）。河合塾のExcelの形式が変わった可能性があります。`);
+    }
+    const shzCol = H.findIndex(x => s(x).replace(/\s|　/g, '') === '静岡');
+    if (shzCol < 0) throw new Error('試験会場の「静岡」の列が見つかりません。');
+    const g = (r, k) => s(r[off + k]);
+
+    const univs = {};
+    const stats = { total: 0, kept: 0, excluded: 0, noDate: 0, multiDate: 0, kyo: 0, shizuoka: 0 };
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const code = g(r, COL.code);
+      if (!/^\d{15}$/.test(code)) continue;
+      stats.total++;
+      const method = g(r, COL.method);
+      const seqName = [g(r, COL.seqName1), g(r, COL.seqName2)].filter(Boolean).join('・');
+      const exams = [];
+      for (let k = 0; k < 10; k++) { const d = md(r[off + COL.exam1 + 2 * k]); if (d && !exams.includes(d)) exams.push(d); }
+      const text = method + ' ' + seqName;
+      if (EXCLUDE_WORDS.some(w => text.includes(w)) || (exams[0] && EXCLUDE_MONTHS.includes(exams[0].slice(0, 2)))) { stats.excluded++; continue; }
+      const kyo = g(r, COL.kyo) === '共' ? 1 : 0;
+      const shz = s(r[shzCol]) === '1' ? 1 : 0;
+      const rec = [
+        code + '_' + g(r, COL.seq),   // 0 key
+        g(r, COL.fac),                // 1 学部
+        g(r, COL.dept),               // 2 学科
+        method,                       // 3 方式
+        seqName,                      // 4 連番名
+        kyo,                          // 5 共テ利用
+        md(r[off + COL.webEnd]),      // 6 WEB締切
+        md(r[off + COL.mailEnd]),     // 7 郵送締切
+        g(r, COL.mailFlag),           // 8 郵送の区分コード
+        exams.join(','),              // 9 試験日
+        md(r[off + COL.ex2Start]),    // 10 2次試験 開始
+        md(r[off + COL.ex2End]),      // 11 2次試験 終了
+        md(r[off + COL.p1]),          // 12 合格発表
+        g(r, COL.p1Kubun) === '2' ? 1 : 0, // 13 発表日未定・非公表
+        md(r[off + COL.p2]),          // 14 2次 合格発表
+        md(r[off + COL.proc]),        // 15 手続締切
+        shz,                          // 16 静岡会場
+        g(r, COL.keiName),            // 17 学問系統（大分類）
+        /^\d+$/.test(g(r, COL.hensaB)) ? g(r, COL.hensaB) : '', // 18 偏差値（B判定値）
+      ];
+      const uc = code.slice(4, 8);
+      if (!univs[uc]) univs[uc] = { uc, u: g(r, COL.univ), pref: g(r, COL.pref), recs: [] };
+      univs[uc].recs.push(rec);
+      stats.kept++;
+      if (kyo) stats.kyo++;
+      if (shz) stats.shizuoka++;
+      if (exams.length > 1) stats.multiDate++;
+      if (!rec[6] && !rec[7] && !exams.length && !rec[12]) stats.noDate++;
+    }
+    const index = Object.values(univs).map(v => [
+      v.uc, v.u, v.pref, v.recs.length,
+      v.recs.some(r => r[5]) ? 1 : 0,
+      v.recs.some(r => r[16]) ? 1 : 0,
+      v.recs.some(r => !r[5] || r[9]) ? 1 : 0,
+    ]).sort((a, b) => a[0].localeCompare(b[0]));
+    stats.univCount = index.length;
+    return { index, univs, stats };
+  }
+
+  const api = { convertKawaiRows, EXCLUDE_WORDS, EXCLUDE_MONTHS };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.JukenConvert = api;
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+  updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, writeBatch, serverTimestamp }
+  from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+
+// ===== 設定 =====
+const CONFIG = {
+  firebase: {
+    apiKey: "AIzaSyCNBNchGXLt84PO21oH_lKzbm7aBDcccao",
+    authDomain: "juken-calendar-minami.firebaseapp.com",
+    projectId: "juken-calendar-minami",
+    storageBucket: "juken-calendar-minami.firebasestorage.app",
+    messagingSenderId: "867873662371",
+    appId: "1:867873662371:web:be2d64a18d885f6fe7a616"
+  },
+  studentDomain: 'juken.example.com',      // 生徒アカウントの内部用アドレス（メールは届かない）
+  staffDomain: 'staff.juken.example.com',
+  teacherId: 'teacher',                      // 教員の共通ID（firestore.rules と合わせる）
+  adminId: 'kanri',                        // 管理者ID（firestore.rules と合わせる）
+  classes: 9, maxNo: 42,                   // 3年1〜9組、番号01〜42
+  start: '2026-12-01', end: '2027-03-31',  // 表示期間
+  fallYear: 2026, springYear: 2027,        // 9〜12月は2026年、1〜8月は2027年として扱う
+  maxEntries: 40,
+  showHensa: false,                        // 偏差値（B判定値）を検索結果に出すか（未決定）
+  sheetjs: ['https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js', 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'],
+  defaultSchedule: [
+    { label: '共通テスト', start: '2027-01-16', end: '2027-01-17', warn: true },
+    { label: '国公立大 出願期間', start: '2027-01-25', end: '2027-02-03', warn: false },
+    { label: '国公立大 前期', start: '2027-02-25', end: '2027-02-26', warn: true },
+    { label: '国公立大 後期', start: '2027-03-12', end: '2027-03-13', warn: true },
+  ],
+};
+const HRNO_RE = /^3[1-9](0[1-9]|[1-3][0-9]|4[0-2])$/;
+
+const app = initializeApp(CONFIG.firebase);
+const auth = getAuth(app);
+const db = getFirestore(app);
+
+// ===== 小さな道具 =====
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const isoOf = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return isoOf(d); };
+const rangeDays = (a, b) => { const o = []; for (let d = a; d <= b; d = addDays(d, 1)) o.push(d); return o; };
+const DAYS = rangeDays(CONFIG.start, CONFIG.end);
+const todayISO = () => isoOf(new Date());
+const wdOf = s => parseISO(s).getDay();
+const fmt = s => { if (!s) return ''; const d = parseISO(s); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const mdToISO = md => { if (!md) return ''; const m = +md.slice(0, 2); return `${m >= 9 ? CONFIG.fallYear : CONFIG.springYear}-${md.replace('/', '-')}`; };
+const inRange = s => s && s >= CONFIG.start && s <= CONFIG.end;
+const clsNo = h => ({ cls: +h[1], no: +h.slice(2) });
+const hrnoOf = (c, n) => `3${c}${String(n).padStart(2, '0')}`;
+const MARKS = { '出': 'mk-web', '郵': 'mk-mail', '試': 'mk-ex', '試2': 'mk-ex2', '合': 'mk-p', '合2': 'mk-p2', '入': 'mk-pr' };
+const MARK_NAMES = { '出': 'WEB出願締切', '郵': '郵送出願締切', '試': '試験日', '試2': '2次試験', '合': '合格発表', '合2': '2次の合格発表', '入': '入学手続締切' };
+const mk = t => `<span class="mk ${MARKS[t]}">${t}</span>`;
+const AREAS = {
+  '北海道・東北': ['北海道', '青森', '岩手', '宮城', '秋田', '山形', '福島'],
+  '関東': ['茨城', '栃木', '群馬', '埼玉', '千葉', '東京', '神奈川'],
+  '中部（静岡・愛知など）': ['新潟', '富山', '石川', '福井', '山梨', '長野', '岐阜', '静岡', '愛知', '三重'],
+  '近畿': ['滋賀', '京都', '大阪', '兵庫', '奈良', '和歌山'],
+  '中国・四国': ['鳥取', '島根', '岡山', '広島', '山口', '徳島', '香川', '愛媛', '高知'],
+  '九州・沖縄': ['福岡', '佐賀', '長崎', '熊本', '大分', '宮崎', '鹿児島', '沖縄'],
+};
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('on'), 2600); }
+function openModal(html) { $('#mbody').innerHTML = html; $('#modal').hidden = false; }
+function closeModal() { $('#modal').hidden = true; $('#mbody').innerHTML = ''; }
+
+function errText(e) {
+  const c = e && e.code || '';
+  if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'HRNO（ID）またはパスワードが違います。まだ登録していない人は「はじめて使う」から登録してください。';
+  if (/too-many-requests/.test(c)) return '操作が集中しているか、失敗が続いたため、一時的に止められています。しばらく待ってからもう一度試してください。';
+  if (/network-request-failed|unavailable/.test(c)) return 'ネットワークにつながりません。通信状態を確認してください。';
+  if (/weak-password/.test(c)) return 'パスワードが短すぎます。8文字以上にしてください。';
+  if (/operation-not-allowed/.test(c)) return 'ログインの設定が有効になっていません。管理者に連絡してください。';
+  if (/permission-denied/.test(c)) return 'この操作をする権限がありません。';
+  if (/requires-recent-login/.test(c)) return 'もう一度ログインしてから試してください。';
+  return (e && e.message) || '不明なエラーが起きました。';
+}
+
+// ===== 状態 =====
+const S = {
+  user: null, role: null, hrno: null, me: null, registering: false,
+  meta: null, index: [], univCache: {}, schedule: CONFIG.defaultSchedule,
+  students: {}, studentsReady: false, unsubs: [],
+  tab: null, sub: 'cal', target: null, cls: 1,
+  q: '', qArea: '', qShz: false, qMode: 'all', selUniv: null,
+  dateSel: null, gridAll: false, pendingImport: null,
+};
+
+// ===== データ =====
+function snapshotFromRec(r) {
+  return {
+    web: mdToISO(r[6]), mail: mdToISO(r[7]), ex: (r[9] ? r[9].split(',') : []).map(mdToISO),
+    ex2s: mdToISO(r[10]), ex2e: mdToISO(r[11]), p1: mdToISO(r[12]), p1x: !!r[13], p2: mdToISO(r[14]), pr: mdToISO(r[15]),
+  };
+}
+function recToEntry(u, r, sel) {
+  return { k: r[0], uc: u.uc, u: u.u, f: r[1], d: r[2], m: r[3], rn: r[4], kyo: !!r[5], shz: !!r[16], ev: snapshotFromRec(r), sel, at: new Date().toISOString() };
+}
+function entryExams(e) { const ex = e.ev.ex || []; return (e.sel && e.sel.length) ? e.sel : (ex.length === 1 ? ex : []); }
+function needsDatePick(e) { return (e.ev.ex || []).length > 1 && !(e.sel && e.sel.length); }
+function entryEvents(e) {
+  const v = e.ev, o = [];
+  if (v.web) o.push({ date: v.web, t: '出' });
+  if (v.mail) o.push({ date: v.mail, t: '郵' });
+  entryExams(e).forEach(d => o.push({ date: d, t: '試' }));
+  if (v.ex2s) rangeDays(v.ex2s, v.ex2e && v.ex2e >= v.ex2s ? v.ex2e : v.ex2s).forEach(d => o.push({ date: d, t: '試2' }));
+  if (v.p1) o.push({ date: v.p1, t: '合' });
+  if (v.p2) o.push({ date: v.p2, t: '合2' });
+  if (v.pr) o.push({ date: v.pr, t: '入' });
+  return o;
+}
+function hasNoDate(e) { const v = e.ev; return !v.web && !v.mail && !(v.ex || []).length && !v.p1 && !v.pr; }
+function entryLabel(e, opt = {}) {
+  const meth = [e.m, e.rn].filter(Boolean).join('・');
+  const main = `${e.u} ${e.f}${e.d ? '／' + e.d : ''}${meth ? '＜' + meth + '＞' : ''}`;
+  if (opt.plain) return main + (e.kyo ? ' 共' : '');
+  let b = '';
+  if (e.kyo) b += '<span class="badge b-kyo">共</span>';
+  if (e.shz) b += '<span class="badge b-shz">静</span>';
+  if (e.chg) b += '<span class="badge b-chg">日程更新</span>';
+  if (e.gone) b += '<span class="badge b-gone">データなし</span>';
+  if (hasNoDate(e)) b += '<span class="badge b-nodate">日程未掲載</span>';
+  if (needsDatePick(e) && !opt.noPick) b += '<span class="badge b-chg">試験日を選んでください</span>';
+  return esc(main) + b;
+}
+function sortKey(e) { const ex = entryExams(e); return ex[0] || e.ev.web || e.ev.p1 || '9999'; }
+const sortEntries = es => [...es].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+function warnDays() { const s = new Set(); S.schedule.filter(i => i.warn).forEach(i => rangeDays(i.start, i.end || i.start).forEach(d => s.add(d))); return s; }
+function conflictDays(entries) {
+  const cnt = {}; entries.forEach(e => new Set(entryEvents(e).filter(x => x.t === '試' || x.t === '試2').map(x => x.date)).forEach(d => cnt[d] = (cnt[d] || 0) + 1));
+  const w = warnDays(), c = new Set();
+  Object.entries(cnt).forEach(([d, n]) => { if (n > 1 || w.has(d)) c.add(d); });
+  return c;
+}
+
+async function getGen(h) { const s = await getDoc(doc(db, 'gens', h)); return s.exists() ? String(s.data().gen) : '0'; }
+async function loadIndex() {
+  try {
+    const s = await getDoc(doc(db, 'master', 'meta'));
+    if (s.exists()) { S.meta = s.data(); S.index = JSON.parse(S.meta.index || '[]'); } else { S.meta = null; S.index = []; }
+  } catch (e) { S.meta = null; S.index = []; console.warn(e); }
+  updateFoot();
+}
+async function loadUniv(uc) {
+  if (S.univCache[uc]) return S.univCache[uc];
+  const s = await getDoc(doc(db, 'masterUniv', uc));
+  if (!s.exists()) throw new Error('この大学のデータが見つかりません。');
+  const d = s.data(); const u = { uc: d.uc, u: d.u, pref: d.pref, recs: JSON.parse(d.recs) };
+  S.univCache[uc] = u; return u;
+}
+function updateFoot() {
+  let t = '入試日程は河合塾の資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。';
+  if (S.meta) t += `　データ：${S.meta.fileName || ''}（${(S.meta.importedAt || '').slice(0, 10)} 取込）`;
+  $('#foot').textContent = t;
+}
+
+// ===== 認証 =====
+function roleOf(email) {
+  if (!email) return null;
+  if (email === `${CONFIG.adminId}@${CONFIG.staffDomain}`) return 'admin';
+  if (email === `${CONFIG.teacherId}@${CONFIG.staffDomain}`) return 'teacher';
+  const m = email.match(/^(\d{4})-\d+@(.+)$/);
+  if (m && m[2] === CONFIG.studentDomain) return 'student';
+  return null;
+}
+function clearSubs() { S.unsubs.forEach(u => { try { u(); } catch (_) { } }); S.unsubs = []; }
+
+onAuthStateChanged(auth, async user => {
+  if (S.registering) return;
+  clearSubs();
+  S.user = user; S.me = null; S.students = {}; S.studentsReady = false;
+  if (!user) { const m = S.pendingMsg; S.pendingMsg = null; showLogin(m); return; }
+  S.role = roleOf(user.email);
+  if (!S.role) { await signOut(auth); showLogin('このアカウントでは使えません。'); return; }
+  startApp();
+});
+
+async function startApp() {
+  const user = auth.currentUser;
+  loginMode = 'login'; S.pendingMsg = null;
+  S.role = roleOf(user.email);
+  $('#v-loading').hidden = false; $('#v-login').hidden = true; $('#v-app').hidden = true;
+  if (S.role === 'student') {
+    S.hrno = user.email.split('-')[0]; S.target = S.hrno;
+    const ok = await new Promise(resolve => {
+      let first = true;
+      const un = onSnapshot(doc(db, 'students', S.hrno), snap => {
+        if (!snap.exists() || snap.data().uid !== user.uid) { if (first) { first = false; resolve(false); } return; }
+        S.me = { ...snap.data(), hrno: S.hrno };
+        if (first) { first = false; resolve(true); } else render();
+      }, err => { if (first) { first = false; resolve(false); } else { toast('登録の状態が変わりました。もう一度ログインしてください。'); signOut(auth); } });
+      S.unsubs.push(un);
+    });
+    if (!ok) { clearSubs(); S.pendingMsg = 'このログインは使えなくなっています（登録がリセットされた可能性があります）。「はじめて使う」からもう一度登録してください。'; await signOut(auth); return; }
+    S.tab = S.tab && ['cal', 'list', 'add', 'entries', 'set'].includes(S.tab) ? S.tab : (window.innerWidth < 700 ? 'list' : 'cal');
+  } else {
+    S.hrno = null;
+    S.tab = S.tab && ['stu', 'date', 'grid', 'out', 'admin', 'set'].includes(S.tab) ? S.tab : 'stu';
+    const un = onSnapshot(collection(db, 'students'), qs => {
+      const m = {}; qs.forEach(d => m[d.id] = { ...d.data(), hrno: d.id });
+      S.students = m; S.studentsReady = true; render();
+    }, err => toast(errText(err)));
+    S.unsubs.push(un);
+  }
+  S.unsubs.push(onSnapshot(doc(db, 'settings', 'schedule'), s => {
+    S.schedule = s.exists() && Array.isArray(s.data().items) && s.data().items.length ? s.data().items : CONFIG.defaultSchedule; render();
+  }, () => { }));
+  await loadIndex();
+  $('#v-loading').hidden = true; $('#v-app').hidden = false;
+  render();
+}
+
+// ===== ログイン画面 =====
+let loginMode = 'login';
+function showLogin(msg) {
+  $('#v-loading').hidden = true; $('#v-app').hidden = true; $('#v-login').hidden = false; $('#who').textContent = '';
+  const L = $('#v-login');
+  L.innerHTML = `<div class="login-wrap">
+    <div class="tabs"><button data-lm="login" class="${loginMode === 'login' ? 'on' : ''}">ログイン</button><button data-lm="reg" class="${loginMode === 'reg' ? 'on' : ''}">はじめて使う（登録）</button></div>
+    <div class="card">${msg ? `<div class="err">${esc(msg)}</div>` : ''}${loginMode === 'login' ? `
+      <h2>ログイン</h2>
+      <label class="f">HRNO（4桁。教員はID）</label><input id="l-id" type="text" class="w100" autocomplete="username" inputmode="text">
+      <label class="f">パスワード</label><input id="l-pw" type="password" class="w100" autocomplete="current-password">
+      <div style="margin-top:14px"><button class="btn" id="l-go">ログイン</button></div>
+      <p class="muted">パスワードを忘れたときは担任に申し出てください。登録をリセットしてもらい、もう一度登録します（登録した入試は消えません）。</p>` : `
+      <h2>はじめて使う人の登録</h2>
+      <label class="f">HRNO（4桁。例：3年9組1番なら 3901）</label><input id="r-id" type="text" class="w100" inputmode="numeric" maxlength="4">
+      <label class="f">氏名</label><input id="r-name" type="text" class="w100" maxlength="30">
+      <label class="f">パスワード（8文字以上。自分で決める）</label><input id="r-pw" type="password" class="w100" autocomplete="new-password">
+      <label class="f">パスワード（確認のためもう一度）</label><input id="r-pw2" type="password" class="w100" autocomplete="new-password">
+      <div style="margin-top:14px"><button class="btn" id="r-go">登録する</button></div>
+      <p class="muted">他の人のHRNOで登録しないでください。担任が登録状況を確認しています。</p>`}
+    </div></div>`;
+  L.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { loginMode = b.dataset.lm; showLogin(); });
+  const go = loginMode === 'login' ? $('#l-go') : $('#r-go');
+  go.onclick = loginMode === 'login' ? doLogin : doRegister;
+  L.querySelectorAll('input').forEach(i => i.onkeydown = ev => { if (ev.key === 'Enter') go.click(); });
+}
+async function doLogin() {
+  const id = $('#l-id').value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const pw = $('#l-pw').value;
+  if (!id || !pw) return showLogin('HRNO（ID）とパスワードを入れてください。');
+  $('#l-go').disabled = true;
+  try {
+    let email;
+    if (/^\d{4}$/.test(id)) { if (!HRNO_RE.test(id)) throw new Error('HRNOの形が正しくありません（例：3901）。'); email = `${id}-${await getGen(id)}@${CONFIG.studentDomain}`; }
+    else email = `${id}@${CONFIG.staffDomain}`;
+    await signInWithEmailAndPassword(auth, email, pw);
+  } catch (e) { showLogin(errText(e)); }
+}
+async function doRegister() {
+  const h = $('#r-id').value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const name = $('#r-name').value.trim().replace(/\s+/g, ' ');
+  const pw = $('#r-pw').value, pw2 = $('#r-pw2').value;
+  const keep = () => { $('#r-id').value = h; $('#r-name').value = name; };
+  if (!HRNO_RE.test(h)) { showLogin('HRNOは4桁で入れてください（3年1〜9組、番号01〜42。例：3901）。'); return keep(); }
+  if (!name) { showLogin('氏名を入れてください。'); return keep(); }
+  if (pw.length < 8) { showLogin('パスワードは8文字以上にしてください。'); return keep(); }
+  if (pw !== pw2) { showLogin('確認用のパスワードが一致しません。'); return keep(); }
+  $('#r-go').disabled = true;
+  S.registering = true;
+  try {
+    const email = `${h}-${await getGen(h)}@${CONFIG.studentDomain}`;
+    let cred;
+    try { cred = await createUserWithEmailAndPassword(auth, email, pw); }
+    catch (e) {
+      if (!/email-already-in-use/.test(e.code || '')) throw e;
+      try { cred = await signInWithEmailAndPassword(auth, email, pw); }
+      catch (_) { throw new Error('このHRNOはすでに登録されています。自分で登録した場合は「ログイン」から入ってください。心当たりがない場合は担任に申し出てください。'); }
+    }
+    const uid = cred.user.uid, ref = doc(db, 'students', h);
+    let bound = false;
+    try { const s = await getDoc(ref); bound = s.exists() && s.data().uid === uid; } catch (_) { }
+    if (!bound) {
+      try {
+        await setDoc(ref, { hrno: h, name, uid, entries: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'self', boundAt: serverTimestamp() });
+      } catch (e1) {
+        try { await updateDoc(ref, { uid, name, boundAt: serverTimestamp() }); }
+        catch (e2) { await signOut(auth); throw new Error('このHRNOはすでに別のアカウントで登録されています。担任に申し出てください。'); }
+      }
+    }
+    S.registering = false;
+    toast('登録しました');
+    startApp();
+  } catch (e) {
+    if (auth.currentUser) { try { await signOut(auth); } catch (_) { } }
+    S.registering = false;
+    showLogin(errText(e)); keep();
+  }
+}
+
+// ===== 画面の組み立て =====
+function tabsFor() {
+  if (S.role === 'student') return [['cal', 'カレンダー'], ['list', '日付順'], ['add', '入試を追加'], ['entries', '登録一覧'], ['set', '設定']];
+  const t = [['stu', '生徒別'], ['date', '日付別'], ['grid', 'クラス一覧'], ['out', '出力']];
+  if (S.role === 'admin') t.push(['admin', '管理'], ['set', '設定']);
+  else t.push(['set', '設定']);
+  return t;
+}
+function targetDoc() {
+  if (S.role === 'student') return S.me;
+  const h = S.target; if (!h) return null;
+  return S.students[h] || { hrno: h, name: '', uid: null, entries: [], _new: true };
+}
+function render() {
+  if ($('#v-app').hidden) return;
+  const who = S.role === 'student' ? `${S.hrno}　${esc(S.me ? S.me.name : '')}` : (S.role === 'admin' ? '管理者' : '教員');
+  $('#who').innerHTML = `${who}　<button class="btn sm sub" data-act="logout" style="background:#fff">ログアウト</button>`;
+  $('#tabs').innerHTML = tabsFor().map(([k, n]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${n}</button>`).join('');
+  const P = $('#panel');
+  const keepScroll = P.querySelector('.calwrap') ? P.querySelector('.calwrap').scrollLeft : null;
+  let h = '';
+  if (S.role === 'student') {
+    const t = S.me;
+    if (S.tab === 'cal') h = calView(t);
+    else if (S.tab === 'list') h = listView(t);
+    else if (S.tab === 'add') h = addView();
+    else if (S.tab === 'entries') h = entriesView(t);
+    else if (S.tab === 'set') h = settingsView();
+  } else {
+    if (S.tab === 'stu') h = staffStudentView();
+    else if (S.tab === 'date') h = dateView();
+    else if (S.tab === 'grid') h = gridView();
+    else if (S.tab === 'out') h = outView();
+    else if (S.tab === 'admin') h = adminView();
+    else if (S.tab === 'set') h = settingsView();
+  }
+  P.innerHTML = h;
+  const cw = P.querySelector('.calwrap');
+  if (cw) { if (keepScroll !== null && S.lastView === S.tab + S.sub + S.target + S.cls) cw.scrollLeft = keepScroll; else scrollToFocus(cw); }
+  S.lastView = S.tab + S.sub + S.target + S.cls;
+  if (S.tab === 'add' || (S.tab === 'stu' && S.sub === 'add')) renderAddResults();
+}
+function focusDate() {
+  const today = todayISO();
+  let es = [];
+  if (S.role === 'student' || S.tab === 'stu') { const t = targetDoc(); es = t ? (t.entries || []) : []; }
+  else if (S.tab === 'grid') es = studentsOfClass(S.cls).flatMap(s => s.entries || []);
+  const next = es.flatMap(e => entryEvents(e).map(x => x.date)).filter(d => inRange(d) && d >= today).sort()[0];
+  return next || (inRange(today) ? today : CONFIG.start);
+}
+function scrollToFocus(cw) {
+  const th = cw.querySelector(`th[data-d="${addDays(focusDate(), -3)}"]`) || cw.querySelector(`th[data-d="${focusDate()}"]`);
+  const lab = cw.querySelector('.lab, .nm');
+  if (th) cw.scrollLeft = Math.max(0, th.offsetLeft - (lab ? lab.offsetWidth : 0));
+}
+
+const legendHTML = () => `<div class="legend">${Object.keys(MARKS).map(t => `<span>${mk(t)} ${MARK_NAMES[t]}</span>`).join('')}<span><span class="mk" style="outline:2px solid #e02424">試</span> 試験日の重なり</span></div>`;
+
+// --- カレンダー ---
+function calView(t) {
+  if (!t) return '';
+  const es = sortEntries(t.entries || []);
+  const conf = conflictDays(es);
+  const today = todayISO();
+  let months = '', days = '', wds = '';
+  let cur = null, span = 0;
+  const flush = () => { if (cur) months += `<th colspan="${span}" class="m${cur}">${cur}月</th>`; };
+  DAYS.forEach(d => {
+    const m = +d.slice(5, 7); if (m !== cur) { flush(); cur = m; span = 0; } span++;
+    const w = wdOf(d), cls = (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + (d === today ? ' today' : '');
+    days += `<th class="${cls}" data-d="${d}">${+d.slice(8)}</th>`; wds += `<th class="${cls}">${WD[w]}</th>`;
+  });
+  flush();
+  // 主なスケジュール
+  let sch = '<td class="lab"><b>主なスケジュール</b></td>';
+  for (let i = 0; i < DAYS.length;) {
+    const d = DAYS[i]; const k = S.schedule.findIndex(it => d >= it.start && d <= (it.end || it.start));
+    if (k >= 0) { const it = S.schedule[k]; let n = 0; while (i + n < DAYS.length && DAYS[i + n] <= (it.end || it.start)) n++; sch += `<td colspan="${n}" class="sch sch${k % 6}" title="${esc(it.label)}">${esc(it.label)}</td>`; i += n; }
+    else { const w = wdOf(d); sch += `<td class="${w === 6 ? 'sat' : w === 0 ? 'sun' : ''}"></td>`; i++; }
+  }
+  const rows = es.map(e => {
+    const evs = entryEvents(e); const by = {}; evs.forEach(x => (by[x.date] = by[x.date] || []).push(x.t));
+    const out = evs.some(x => !inRange(x.date));
+    return `<tr><td class="lab" data-act="detail" data-k="${esc(e.k)}" title="${esc(entryLabel(e, { plain: true }))}">${entryLabel(e)}${out ? '<div class="muted small">期間外の日程あり（日付順で確認）</div>' : ''}</td>` +
+      DAYS.map(d => { const w = wdOf(d); const ts = by[d] || []; const c = (w === 6 ? 'sat' : w === 0 ? 'sun' : '') + (d === today ? ' today' : '') + (ts.some(x => x === '試' || x === '試2') && conf.has(d) ? ' conf' : '');
+        return `<td class="${c}">${ts.map(mk).join('')}</td>`; }).join('') + '</tr>';
+  }).join('');
+  const empty = es.length ? '' : `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
+  return `${empty}<div class="row" style="justify-content:space-between">${legendHTML()}<button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
+    ${conf.size ? `<div class="err">試験日が重なっている日があります（赤枠）：${[...conf].filter(d => es.some(e => entryEvents(e).some(x => x.date === d && (x.t === '試' || x.t === '試2')))).map(fmt).join('、')}</div>` : ''}
+    <div class="calwrap"><table class="cal"><thead><tr><th class="lab" rowspan="3">入試（名前を押すと詳細）</th>${months}</tr><tr>${days}</tr><tr>${wds}</tr></thead>
+    <tbody><tr>${sch}</tr>${rows}</tbody></table></div>`;
+}
+
+// --- 日付順 ---
+function listView(t) {
+  if (!t) return '';
+  const es = t.entries || [];
+  const conf = conflictDays(es);
+  const by = {};
+  es.forEach(e => entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push({ ...x, e })));
+  S.schedule.forEach(it => { if (!by[it.start]) by[it.start] = []; by[it.start].push({ t: 'S', it }); });
+  const today = todayISO();
+  const keys = Object.keys(by).sort();
+  if (!es.length) return `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
+  const showPast = S.showPast;
+  const html = keys.filter(d => showPast || d >= today).map(d => {
+    const items = by[d].map(x => x.t === 'S' ? `<div class="evline"><span class="pill">${esc(x.it.label)}${x.it.end && x.it.end !== x.it.start ? '（〜' + fmt(x.it.end) + '）' : ''}</span></div>`
+      : `<div class="evline">${mk(x.t)}<div>${entryLabel(x.e)}${(x.t === '試' || x.t === '試2') && conf.has(d) ? ' <b style="color:#b3261e">重なり</b>' : ''}</div></div>`).join('');
+    return `<div class="daygrp row ${d < today ? 'past' : ''} ${d === today ? 'today' : ''}" style="align-items:flex-start;flex-wrap:nowrap"><div class="d">${fmt(d)}${d === today ? '<br><span class="small">今日</span>' : ''}</div><div class="grow">${items}</div></div>`;
+  }).join('');
+  return `${legendHTML()}<div class="row" style="justify-content:space-between"><label class="small"><input type="checkbox" data-chg="showPast" ${showPast ? 'checked' : ''}> 過ぎた日も表示</label><button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
+    <div class="card" style="padding:8px 12px">${html || '<p class="muted">これから先の予定はありません。</p>'}</div>`;
+}
+
+// --- 入試を追加 ---
+function addView() {
+  const t = targetDoc();
+  if (!S.meta) return `<div class="notice">入試データがまだ取り込まれていません。管理者が河合塾のExcelを取り込むと検索できるようになります。</div>`;
+  const areas = Object.keys(AREAS).map(a => `<option ${S.qArea === a ? 'selected' : ''}>${a}</option>`).join('');
+  return `<div class="card">
+    <h2>入試を探して追加${S.role !== 'student' && t ? `（${esc(t.hrno)} ${esc(t.name || '')}）` : ''}</h2>
+    <div class="row">
+      <input type="text" id="q" class="grow" placeholder="大学名の一部（例：早稲田、静岡、看護）" value="${esc(S.q)}">
+      <select data-chg="qArea"><option value="">すべての地域</option>${areas}</select>
+      <select data-chg="qMode"><option value="all" ${S.qMode === 'all' ? 'selected' : ''}>すべての方式</option><option value="ind" ${S.qMode === 'ind' ? 'selected' : ''}>個別試験あり</option><option value="kyo" ${S.qMode === 'kyo' ? 'selected' : ''}>共テ利用</option></select>
+      <label class="small"><input type="checkbox" data-chg="qShz" ${S.qShz ? 'checked' : ''}> 静岡会場あり</label>
+    </div>
+    <div id="add-results"></div>
+  </div>`;
+}
+function renderAddResults() {
+  const box = $('#add-results'); if (!box) return;
+  const q = S.q.trim();
+  const prefs = S.qArea ? AREAS[S.qArea] : null;
+  let list = S.index.filter(r => (!q || r[1].includes(q)) && (!prefs || prefs.includes(r[2])) && (!S.qShz || r[5]) && (S.qMode !== 'kyo' || r[4]) && (S.qMode !== 'ind' || r[6]));
+  const total = list.length;
+  if (!q && !prefs && !S.qShz) { box.innerHTML = `<p class="muted">大学名を入れるか、地域を選んでください（${S.index.length}校）。</p>` + (S.selUniv ? univDetailHTML() : ''); return; }
+  list = list.slice(0, 120);
+  box.innerHTML = `<div class="muted small" style="margin-top:8px">${total}校${total > 120 ? '（先頭の120校を表示。条件をしぼってください）' : ''}</div>
+    <div class="ulist">${list.map(r => `<button data-act="univ" data-uc="${r[0]}" class="${S.selUniv === r[0] ? 'on' : ''}">${esc(r[1])}<br><span class="muted small">${esc(r[2])}・${r[3]}件</span></button>`).join('')}</div>
+    ${S.selUniv ? univDetailHTML() : ''}`;
+}
+function univDetailHTML() {
+  const u = S.univCache[S.selUniv];
+  if (!u) return `<p class="muted">読み込み中…</p>`;
+  const t = targetDoc(); const have = new Set((t && t.entries || []).map(e => e.k));
+  let recs = u.recs.filter(r => (!S.qShz || r[16]) && (S.qMode !== 'kyo' || r[5]) && (S.qMode !== 'ind' || !r[5] || r[9]));
+  let lastF = null, rows = '';
+  recs.forEach(r => {
+    if (r[1] !== lastF) { rows += `<tr class="grp"><td colspan="${CONFIG.showHensa ? 7 : 6}">${esc(r[1])}学部</td></tr>`; lastF = r[1]; }
+    const ex = r[9] ? r[9].split(',').map(mdToISO) : [];
+    const sub = [r[2], r[4]].filter(Boolean).join('・');
+    rows += `<tr><td>${esc(r[2] || '－')}${r[5] ? '<span class="badge b-kyo">共</span>' : ''}${r[16] ? '<span class="badge b-shz">静</span>' : ''}</td>
+      <td>${esc(r[3] || '－')}${r[4] ? '<br><span class="muted small">' + esc(r[4]) + '</span>' : ''}</td>
+      <td>${r[6] ? 'WEB ' + fmt(mdToISO(r[6])) : ''}${r[7] ? '<br>郵送 ' + fmt(mdToISO(r[7])) : ''}${!r[6] && !r[7] ? '<span class="muted">未掲載</span>' : ''}</td>
+      <td>${ex.length ? ex.map(fmt).join('<br>') : (r[5] ? '<span class="muted">共テのみ</span>' : '<span class="muted">未掲載</span>')}${r[10] ? '<br>2次 ' + fmt(mdToISO(r[10])) : ''}</td>
+      <td>${r[12] ? fmt(mdToISO(r[12])) : (r[13] ? '－' : '')}${r[14] ? '<br>2次 ' + fmt(mdToISO(r[14])) : ''}</td>
+      ${CONFIG.showHensa ? `<td>${esc(r[18])}</td>` : ''}
+      <td>${have.has(r[0]) ? '<span class="muted small">登録済み</span>' : `<button class="btn sm" data-act="pick" data-k="${esc(r[0])}">追加</button>`}</td></tr>`;
+  });
+  return `<h3>${esc(u.u)}（${esc(u.pref)}）</h3>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>学科</th><th>方式</th><th>出願締切</th><th>試験日</th><th>合格発表</th>${CONFIG.showHensa ? '<th>偏差値</th>' : ''}<th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">条件に合う入試がありません。</td></tr>'}</tbody></table></div>
+    <p class="muted small">手続締切などの日程は、追加したあとカレンダーで確認できます。</p>`;
+}
+function pickModal(k) {
+  const u = S.univCache[S.selUniv]; const r = u.recs.find(x => x[0] === k); if (!r) return;
+  const e = recToEntry(u, r, []);
+  const ex = e.ev.ex;
+  const t = targetDoc();
+  const others = (t.entries || []);
+  const taken = new Set(); others.forEach(o => entryEvents(o).forEach(x => { if (x.t === '試' || x.t === '試2') taken.add(x.date); }));
+  const w = warnDays();
+  const note = d => (taken.has(d) ? ' <b style="color:#b3261e">他の試験と重なり</b>' : '') + (w.has(d) ? ' <b style="color:#b3261e">主なスケジュールと重なり</b>' : '');
+  let pick = '';
+  if (ex.length > 1) pick = `<p><b>受ける試験日を選んでください（複数可）</b></p>` + ex.map(d => `<label style="display:block;margin:4px 0"><input type="checkbox" class="pk" value="${d}"> ${fmt(d)}${note(d)}</label>`).join('');
+  else if (ex.length === 1) pick = `<p>試験日：${fmt(ex[0])}${note(ex[0])}</p>`;
+  else pick = `<p class="muted">${e.kyo ? '共通テストの成績で判定する方式です（個別試験なし）。' : '試験日はまだ掲載されていません（データ更新後に表示されます）。'}</p>`;
+  const v = e.ev;
+  openModal(`<h2>${entryLabel(e, { noPick: true })}</h2>${pick}
+    <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定・非公表</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
+    <p class="muted small">WEB出願のあとに書類の郵送が必要な場合があります。必ず募集要項で確認してください。</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sub" data-act="close">やめる</button><button class="btn" data-act="addok" data-k="${esc(k)}">登録する</button></div>`);
+}
+async function addEntry(k) {
+  const u = S.univCache[S.selUniv]; const r = u.recs.find(x => x[0] === k);
+  const sel = [...document.querySelectorAll('#mbody .pk:checked')].map(i => i.value);
+  const e = recToEntry(u, r, []);
+  if (e.ev.ex.length > 1 && !sel.length) { toast('試験日を1つ以上選んでください'); return; }
+  e.sel = e.ev.ex.length > 1 ? sel : [];
+  const t = targetDoc();
+  const es = [...(t.entries || [])];
+  if (es.some(x => x.k === k)) { toast('すでに登録されています'); closeModal(); return; }
+  if (es.length >= CONFIG.maxEntries) { toast(`登録できるのは${CONFIG.maxEntries}件までです`); return; }
+  es.push(e);
+  try { await saveEntries(t, es); closeModal(); toast('登録しました'); if (S.role === 'student') { S.me.entries = es; } render(); }
+  catch (err) { toast(errText(err)); }
+}
+async function saveEntries(t, entries) {
+  const ref = doc(db, 'students', t.hrno);
+  const by = S.role === 'student' ? 'self' : 'teacher';
+  if (t._new) await setDoc(ref, { hrno: t.hrno, name: t.name || '', uid: null, entries, createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: by });
+  else await updateDoc(ref, { entries, updatedAt: serverTimestamp(), updatedBy: by });
+}
+
+// --- 登録一覧 ---
+function entriesView(t) {
+  if (!t) return '';
+  const es = sortEntries(t.entries || []);
+  if (!es.length) return `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
+  return `<div class="muted" style="margin-bottom:8px">${es.length}件</div>` + es.map(e => {
+    const v = e.ev; const ex = entryExams(e);
+    return `<div class="entry"><div class="t">${entryLabel(e)}</div>
+      <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${ex.map(d => `<span>${mk('試')} ${fmt(d)}</span>`).join('')}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
+      ${e.chg ? '<div class="muted small" style="color:#c2410c">河合塾のデータ更新で日程が変わりました。内容を確認してください。</div>' : ''}
+      ${e.gone ? '<div class="muted small">最新のデータにこの入試が見つかりません。募集要項で確認してください。</div>' : ''}
+      <div class="row" style="margin-top:6px">${(v.ex || []).length > 1 ? `<button class="btn sm sub" data-act="redate" data-k="${esc(e.k)}">試験日を選び直す</button>` : ''}${e.chg ? `<button class="btn sm sub" data-act="ack" data-k="${esc(e.k)}">確認した</button>` : ''}<button class="btn sm warn" data-act="del" data-k="${esc(e.k)}">削除</button></div></div>`;
+  }).join('');
+}
+function redateModal(k) {
+  const t = targetDoc(); const e = (t.entries || []).find(x => x.k === k); if (!e) return;
+  const sel = new Set(e.sel || []);
+  openModal(`<h2>${entryLabel(e)}</h2><p><b>受ける試験日を選んでください</b></p>${e.ev.ex.map(d => `<label style="display:block;margin:4px 0"><input type="checkbox" class="pk" value="${d}" ${sel.has(d) ? 'checked' : ''}> ${fmt(d)}</label>`).join('')}
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sub" data-act="close">やめる</button><button class="btn" data-act="redateok" data-k="${esc(k)}">保存</button></div>`);
+}
+async function updateEntry(k, fn) {
+  const t = targetDoc();
+  const es = (t.entries || []).map(e => e.k === k ? fn({ ...e }) : e).filter(Boolean);
+  try { await saveEntries(t, es); if (S.role === 'student') S.me.entries = es; render(); return true; } catch (err) { toast(errText(err)); return false; }
+}
+function detailModal(k) {
+  const t = targetDoc(); const e = (t.entries || []).find(x => x.k === k); if (!e) return;
+  const evs = entryEvents(e).sort((a, b) => a.date.localeCompare(b.date));
+  openModal(`<h2>${entryLabel(e)}</h2>
+    <table class="tbl">${evs.map(x => `<tr><td>${mk(x.t)} ${MARK_NAMES[x.t]}</td><td>${fmt(x.date)}${inRange(x.date) ? '' : ' <span class="muted small">（表示期間外）</span>'}</td></tr>`).join('') || '<tr><td class="muted">日程は未掲載です。</td></tr>'}</table>
+    ${e.ev.p1x ? '<p class="muted small">合格発表日は未定・非公表です。</p>' : ''}
+    <p class="muted small">必ず大学の募集要項で最終確認してください。</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">閉じる</button></div>`);
+}
+
+// --- 設定 ---
+function settingsView() {
+  const canPw = S.role !== 'teacher';
+  return `<div class="card"><h2>設定</h2>
+    ${canPw ? `<h3>パスワードの変更</h3>
+    <label class="f">今のパスワード</label><input id="p-cur" type="password" autocomplete="current-password">
+    <label class="f">新しいパスワード（8文字以上）</label><input id="p-new" type="password" autocomplete="new-password">
+    <label class="f">新しいパスワード（確認）</label><input id="p-new2" type="password" autocomplete="new-password">
+    <div style="margin-top:10px"><button class="btn" data-act="pw">変更する</button></div>` : '<p class="muted">教員の共通パスワードは、管理者がFirebaseの管理画面で変更します。</p>'}
+    <h3>ログアウト</h3><p class="muted small">共用の端末では、使い終わったら必ずログアウトしてください。</p><button class="btn sub" data-act="logout">ログアウト</button></div>`;
+}
+async function changePw() {
+  const cur = $('#p-cur').value, n1 = $('#p-new').value, n2 = $('#p-new2').value;
+  if (n1.length < 8) return toast('新しいパスワードは8文字以上にしてください');
+  if (n1 !== n2) return toast('確認用のパスワードが一致しません');
+  try {
+    const u = auth.currentUser;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, cur));
+    await updatePassword(u, n1);
+    toast('パスワードを変更しました'); render();
+  } catch (e) { toast(errText(e)); }
+}
+
+// ===== 教員画面 =====
+function classSelect(act = 'cls') {
+  return `<select data-chg="${act}">${Array.from({ length: CONFIG.classes }, (_, i) => `<option value="${i + 1}" ${S.cls === i + 1 ? 'selected' : ''}>3年${i + 1}組</option>`).join('')}</select>`;
+}
+function studentsOfClass(c) {
+  return Array.from({ length: CONFIG.maxNo }, (_, i) => { const h = hrnoOf(c, i + 1); return S.students[h] || { hrno: h, name: '', uid: null, entries: [], _new: true }; });
+}
+function statusOf(s) { return s._new ? '未登録' : (s.uid ? '登録済み' : (s.name ? 'リセット中（再登録待ち）' : '未登録（教員が入力）')); }
+function staffStudentView() {
+  if (!S.studentsReady) return '<p class="muted">読み込み中…</p>';
+  const list = studentsOfClass(S.cls);
+  if (!S.target || +S.target[1] !== S.cls) S.target = list.find(s => !s._new)?.hrno || list[0].hrno;
+  const opts = list.map(s => `<option value="${s.hrno}" ${S.target === s.hrno ? 'selected' : ''}>${s.hrno} ${esc(s.name || '（未登録）')}${(s.entries || []).length ? '　' + s.entries.length + '件' : ''}</option>`).join('');
+  const t = targetDoc();
+  const subs = [['cal', 'カレンダー'], ['list', '日付順'], ['add', '入試を追加'], ['entries', '登録一覧']];
+  let body = '';
+  if (S.sub === 'cal') body = calView(t); else if (S.sub === 'list') body = listView(t); else if (S.sub === 'add') body = addView(); else body = entriesView(t);
+  return `<div class="card"><div class="row">${classSelect()}<select data-chg="target" class="grow" style="max-width:360px">${opts}</select></div>
+    <div class="row" style="margin-top:10px"><b style="font-size:16px">${t.hrno}　${esc(t.name || '（氏名未登録）')}</b><span class="pill">${statusOf(t)}</span>
+    <span class="grow"></span><button class="btn sm sub" data-act="rename">氏名を直す</button>${!t._new && t.uid ? '<button class="btn sm warn" data-act="reset">登録をリセット</button>' : ''}${S.role === 'admin' && !t._new ? '<button class="btn sm warn" data-act="wipe">登録と入試を削除</button>' : ''}</div>
+    ${t.updatedBy ? `<div class="muted small">最終更新：${t.updatedBy === 'self' ? '本人' : t.updatedBy === 'admin' ? 'データ更新' : '教員'}</div>` : ''}</div>
+    <div class="subtabs">${subs.map(([k, n]) => `<button data-sub="${k}" class="${S.sub === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
+}
+async function resetStudent() {
+  const t = targetDoc();
+  if (!confirm(`${t.hrno} ${t.name} の登録をリセットします。\n本人はもう一度「はじめて使う」から登録し、新しいパスワードを決めます。\n登録した入試は消えません。よろしいですか？`)) return;
+  try {
+    const g = await getGen(t.hrno);
+    const b = writeBatch(db);
+    b.set(doc(db, 'gens', t.hrno), { gen: String(Number(g) + 1) });
+    b.update(doc(db, 'students', t.hrno), { uid: null, updatedAt: serverTimestamp(), updatedBy: 'teacher' });
+    await b.commit(); toast('リセットしました。本人に再登録を伝えてください');
+  } catch (e) { toast(errText(e)); }
+}
+async function wipeStudent() {
+  const t = targetDoc();
+  if (!confirm(`${t.hrno} ${t.name} の登録と、登録した入試をすべて削除します。元に戻せません。\n（テストで作った登録の片付けなどに使います）よろしいですか？`)) return;
+  try {
+    const g = await getGen(t.hrno);
+    const b = writeBatch(db);
+    b.set(doc(db, 'gens', t.hrno), { gen: String(Number(g) + 1) });
+    b.delete(doc(db, 'students', t.hrno));
+    await b.commit(); toast('削除しました');
+  } catch (e) { toast(errText(e)); }
+}
+async function renameStudent() {
+  const t = targetDoc();
+  const n = prompt(`${t.hrno} の氏名`, t.name || ''); if (n === null) return;
+  const name = n.trim().replace(/\s+/g, ' ').slice(0, 30);
+  try {
+    if (t._new) await setDoc(doc(db, 'students', t.hrno), { hrno: t.hrno, name, uid: null, entries: [], createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: 'teacher' });
+    else await updateDoc(doc(db, 'students', t.hrno), { name, updatedAt: serverTimestamp(), updatedBy: 'teacher' });
+    toast('氏名を直しました');
+  } catch (e) { toast(errText(e)); }
+}
+
+function allEventsOn(d) {
+  const out = [];
+  Object.values(S.students).sort((a, b) => a.hrno.localeCompare(b.hrno)).forEach(s => (s.entries || []).forEach(e => entryEvents(e).forEach(x => { if (x.date === d) out.push({ s, e, t: x.t }); })));
+  return out;
+}
+function dateView() {
+  if (!S.studentsReady) return '<p class="muted">読み込み中…</p>';
+  const d = S.dateSel || (inRange(todayISO()) ? todayISO() : CONFIG.start);
+  S.dateSel = d;
+  const evs = allEventsOn(d);
+  const order = ['試', '試2', '出', '郵', '合', '合2', '入'];
+  const cnt = order.map(t => [t, evs.filter(x => x.t === t).length]).filter(x => x[1]);
+  evs.sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t) || a.s.hrno.localeCompare(b.s.hrno));
+  const sch = S.schedule.filter(it => d >= it.start && d <= (it.end || it.start)).map(it => `<span class="pill">${esc(it.label)}</span>`).join('');
+  return `<div class="card"><div class="row"><button class="btn sm sub" data-act="dprev">◀ 前の日</button><input type="date" data-chg="dateSel" value="${d}" min="${CONFIG.start}" max="${CONFIG.end}"><button class="btn sm sub" data-act="dnext">次の日 ▶</button><b>${fmt(d)}</b>${sch}</div>
+    <div class="row" style="margin-top:8px">${cnt.map(([t, n]) => `<span>${mk(t)} ${MARK_NAMES[t]} ${n}件</span>`).join('　') || '<span class="muted">この日の予定はありません。</span>'}</div></div>
+    ${evs.length ? `<div class="tblwrap"><table class="tbl"><thead><tr><th>種別</th><th>組</th><th>番号</th><th>氏名</th><th>入試</th></tr></thead><tbody>${evs.map(x => { const c = clsNo(x.s.hrno); return `<tr><td>${mk(x.t)}</td><td>${c.cls}組</td><td>${c.no}</td><td><a href="#" data-act="gostu" data-h="${x.s.hrno}">${esc(x.s.name || '（未登録）')}</a></td><td>${entryLabel(x.e)}</td></tr>`; }).join('')}</tbody></table></div>` : ''}`;
+}
+function gridView() {
+  if (!S.studentsReady) return '<p class="muted">読み込み中…</p>';
+  const list = studentsOfClass(S.cls);
+  const reg = list.filter(s => s.uid).length, today = todayISO();
+  const head = DAYS.map(d => { const w = wdOf(d); return `<th class="${w === 6 ? 'sat' : w === 0 ? 'sun' : ''}" data-d="${d}" title="${fmt(d)}">${+d.slice(5, 7)}/${+d.slice(8)}<br>${WD[w]}</th>`; }).join('');
+  const rows = list.map(s => {
+    const by = {}; (s.entries || []).forEach(e => entryEvents(e).forEach(x => { if (S.gridAll || x.t === '試' || x.t === '試2') (by[x.date] = by[x.date] || new Set()).add(x.t); }));
+    const conf = conflictDays(s.entries || []);
+    const c = clsNo(s.hrno);
+    return `<tr class="${s.uid ? '' : 'unreg'}"><td class="nm" data-act="gostu" data-h="${s.hrno}">${String(c.no).padStart(2, '0')} ${esc(s.name || '未登録')}${s.uid ? '' : (s._new ? '' : ' <span class="small">（' + statusOf(s) + '）</span>')} <span class="muted small">${(s.entries || []).length || ''}</span></td>` +
+      DAYS.map(d => { const w = wdOf(d); const ts = by[d] ? [...by[d]] : []; return `<td class="${w === 6 ? 'sat' : w === 0 ? 'sun' : ''}" style="${ts.some(t => t === '試' || t === '試2') && conf.has(d) ? 'outline:2px solid #e02424;outline-offset:-2px' : ''}${d === today ? ';box-shadow:inset 2px 0 0 #2457a7' : ''}">${ts.map(mk).join('')}</td>`; }).join('') + '</tr>';
+  }).join('');
+  const names = list.filter(s => !s._new);
+  return `<div class="card"><div class="row">${classSelect()}<b>登録 ${reg} / ${CONFIG.maxNo}人</b><label class="small"><input type="checkbox" data-chg="gridAll" ${S.gridAll ? 'checked' : ''}> 試験日以外（出願・発表・手続）も表示</label></div>
+    <p class="muted small">手元の名簿と見比べて、氏名の入力ミスや心当たりのない登録がないか確認してください。名前を押すとその生徒の画面に移ります。</p></div>
+    <div class="calwrap"><table class="grid"><thead><tr><th class="nm">番号・氏名</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function exportRows(cls) {
+  const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '大学', '学部', '学科', '方式', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送出願締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新']];
+  Object.values(S.students).filter(s => !cls || +s.hrno[1] === cls).sort((a, b) => a.hrno.localeCompare(b.hrno)).forEach(s => {
+    const c = clsNo(s.hrno);
+    (s.entries || []).forEach(e => { const v = e.ev; rows.push([c.cls, c.no, s.hrno, s.name || '', s.uid ? '登録済み' : '未登録', e.u, e.f, e.d, [e.m, e.rn].filter(Boolean).join('・'), e.kyo ? '○' : '', e.shz ? '○' : '', entryExams(e).map(fmt).join(' '), fmt(v.web), fmt(v.mail), v.ex2s ? fmt(v.ex2s) + (v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : '') : '', v.p1 ? fmt(v.p1) : (v.p1x ? '未定' : ''), fmt(v.p2), fmt(v.pr), e.chg ? '要確認' : (e.gone ? 'データなし' : '')]); });
+  });
+  return rows;
+}
+function outView() {
+  return `<div class="card"><h2>一覧の出力</h2><p class="muted">登録された入試を1行1件で出力します（公欠の処理や集計に使えます）。個人情報を含むので、保存先に注意してください。</p>
+    <div class="row"><select data-chg="outCls"><option value="0">3年生全体</option>${Array.from({ length: CONFIG.classes }, (_, i) => `<option value="${i + 1}" ${S.outCls === i + 1 ? 'selected' : ''}>3年${i + 1}組</option>`).join('')}</select>
+    <button class="btn" data-act="xlsx">Excel（.xlsx）</button><button class="btn sub" data-act="csv">CSV</button></div>
+    <p class="muted small">対象：${exportRows(S.outCls || 0).length - 1}件</p></div>`;
+}
+function stamp() { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; }
+async function exportXLSX() {
+  try {
+    const X = await loadXLSX(); const rows = exportRows(S.outCls || 0);
+    const ws = X.utils.aoa_to_sheet(rows); const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, '受験予定');
+    X.writeFile(wb, `受験予定_${S.outCls ? S.outCls + '組' : '3年全体'}_${stamp()}.xlsx`);
+  } catch (e) { toast(errText(e)); }
+}
+function exportCSV() {
+  const rows = exportRows(S.outCls || 0);
+  const csv = '﻿' + rows.map(r => r.map(v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `受験予定_${S.outCls ? S.outCls + '組' : '3年全体'}_${stamp()}.csv`; a.click();
+}
+async function loadXLSX() {
+  if (window.XLSX) return window.XLSX;
+  for (const src of CONFIG.sheetjs) {
+    const ok = await new Promise(res => { const s = document.createElement('script'); s.src = src; s.onload = () => res(true); s.onerror = () => { s.remove(); res(false); }; document.head.appendChild(s); });
+    if (ok && window.XLSX) return window.XLSX;
+  }
+  throw new Error('Excelを扱うための部品を読み込めませんでした。ネットワークを確認してください。');
+}
+
+// ===== 管理画面 =====
+function adminView() {
+  const m = S.meta;
+  const pi = S.pendingImport;
+  const sch = S.schedule.map((it, i) => `<tr><td><input type="text" class="sc-l" value="${esc(it.label)}"></td><td><input type="date" class="sc-s" value="${it.start}"></td><td><input type="date" class="sc-e" value="${it.end || it.start}"></td><td style="text-align:center"><input type="checkbox" class="sc-w" ${it.warn ? 'checked' : ''}></td><td><button class="btn sm warn" data-act="scdel" data-i="${i}">削除</button></td></tr>`).join('');
+  return `<div class="card"><h2>河合塾Excelの取り込み</h2>
+    <p class="muted">今のデータ：${m ? `${esc(m.fileName)}（${(m.importedAt || '').slice(0, 10)} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'}</p>
+    <p class="muted small">「2027-shikenbibetu-shiritu.xlsx」のような、シート「〜_私立全データ」が入ったファイルを選びます。読み込みには数十秒かかります。PCで行ってください。</p>
+    <input type="file" id="xl" accept=".xlsx"> <button class="btn" data-act="xlread">読み込む</button>
+    <div id="imp-status">${pi ? `<div class="okmsg">読み込み完了：${esc(pi.fileName)}<br>対象 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校（推薦・総合型など ${pi.conv.stats.excluded}件を除外）、日程未掲載 ${pi.conv.stats.noDate}件、試験日が複数 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件</div>
+      <button class="btn" data-act="xlsave">この内容で保存する（登録済みの入試の日程も更新）</button>` : ''}</div>
+    <div class="progress" id="imp-prog" hidden><div></div></div><div id="imp-msg" class="muted small"></div></div>
+    <div class="card"><h2>主なスケジュール</h2><p class="muted small">カレンダーの一番上に出ます。「警告」に印を付けた日に試験を入れると、重なりとして赤枠で表示します。</p>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>項目</th><th>開始</th><th>終了</th><th>警告</th><th></th></tr></thead><tbody id="sc-body">${sch}</tbody></table></div>
+    <div class="row" style="margin-top:8px"><button class="btn sm sub" data-act="scadd">行を追加</button><button class="btn sm" data-act="scsave">保存</button></div></div>`;
+}
+async function readExcel() {
+  const f = $('#xl').files[0]; if (!f) return toast('ファイルを選んでください');
+  const msg = $('#imp-msg'); msg.textContent = 'Excelを読み込んでいます…（数十秒かかることがあります）';
+  try {
+    const X = await loadXLSX();
+    const buf = await f.arrayBuffer();
+    await new Promise(r => setTimeout(r, 30));
+    const names = X.read(buf, { type: 'array', bookSheets: true }).SheetNames;
+    const sn = names.find(n => /私立全データ/.test(n));
+    if (!sn) throw new Error('シート「〜_私立全データ」が見つかりません。');
+    const wb = X.read(buf, { type: 'array', sheets: [sn], dense: true });
+    const rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, blankrows: true });
+    const conv = window.JukenConvert.convertKawaiRows(rows);
+    S.pendingImport = { conv, fileName: f.name };
+    render();
+  } catch (e) { msg.textContent = ''; toast(errText(e)); const st = $('#imp-status'); if (st) st.innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
+}
+async function saveImport() {
+  const pi = S.pendingImport; if (!pi) return;
+  if (!confirm('入試データを置き換え、登録済みの入試の日程も新しいデータに合わせて更新します。よろしいですか？')) return;
+  const prog = $('#imp-prog'), bar = prog.firstElementChild, msg = $('#imp-msg'); prog.hidden = false;
+  try {
+    const univs = Object.values(pi.conv.univs);
+    const newCodes = new Set(univs.map(u => u.uc));
+    const old = (S.index || []).map(r => r[0]).filter(c => !newCodes.has(c));
+    const ops = [...univs.map(u => ['set', u]), ...old.map(c => ['del', c])];
+    const N = 40;
+    for (let i = 0; i < ops.length; i += N) {
+      const b = writeBatch(db);
+      ops.slice(i, i + N).forEach(([op, x]) => op === 'set' ? b.set(doc(db, 'masterUniv', x.uc), { uc: x.uc, u: x.u, pref: x.pref, recs: JSON.stringify(x.recs), updatedAt: serverTimestamp() }) : b.delete(doc(db, 'masterUniv', x)));
+      await b.commit();
+      bar.style.width = Math.round(80 * Math.min(1, (i + N) / ops.length)) + '%'; msg.textContent = `大学データを保存中… ${Math.min(i + N, ops.length)} / ${ops.length}`;
+    }
+    await setDoc(doc(db, 'master', 'meta'), { index: JSON.stringify(pi.conv.index), stats: pi.conv.stats, fileName: pi.fileName, importedAt: new Date().toISOString(), updatedAt: serverTimestamp() });
+    // 登録済みの入試を新しいデータに合わせる
+    msg.textContent = '登録済みの入試を更新中…';
+    const map = new Map(); univs.forEach(u => u.recs.forEach(r => map.set(r[0], { u, r })));
+    let changed = 0, gone = 0, docs = 0; const upd = [];
+    Object.values(S.students).forEach(s => {
+      let mod = false;
+      const es = (s.entries || []).map(e => {
+        const hit = map.get(e.k);
+        if (!hit) { if (!e.gone) { mod = true; gone++; return { ...e, gone: true }; } return e; }
+        const ne = { ...e }; if (ne.gone) { delete ne.gone; mod = true; }
+        const ev = snapshotFromRec(hit.r);
+        if (JSON.stringify(ev) !== JSON.stringify(e.ev)) {
+          ne.ev = ev; ne.chg = true; mod = true; changed++;
+          if (ev.ex.length <= 1) ne.sel = []; else ne.sel = (e.sel || []).filter(d => ev.ex.includes(d));
+        }
+        return ne;
+      });
+      if (mod) { upd.push([s.hrno, es]); docs++; }
+    });
+    for (let i = 0; i < upd.length; i += N) {
+      const b = writeBatch(db);
+      upd.slice(i, i + N).forEach(([h, es]) => b.update(doc(db, 'students', h), { entries: es, updatedAt: serverTimestamp(), updatedBy: 'admin' }));
+      await b.commit();
+    }
+    bar.style.width = '100%';
+    S.univCache = {}; S.pendingImport = null; await loadIndex(); render();
+    toast(`保存しました。日程が変わった入試 ${changed}件、見つからない入試 ${gone}件（生徒 ${docs}人分）`);
+  } catch (e) { msg.textContent = ''; toast(errText(e)); }
+}
+function readScheduleForm() {
+  return [...document.querySelectorAll('#sc-body tr')].map(tr => ({ label: tr.querySelector('.sc-l').value.trim(), start: tr.querySelector('.sc-s').value, end: tr.querySelector('.sc-e').value, warn: tr.querySelector('.sc-w').checked })).filter(x => x.label && x.start);
+}
+async function saveSchedule(items) {
+  for (const it of items) if (it.end && it.end < it.start) return toast(`「${it.label}」の終了が開始より前です`);
+  try { await setDoc(doc(db, 'settings', 'schedule'), { items, updatedAt: serverTimestamp() }); toast('保存しました'); } catch (e) { toast(errText(e)); }
+}
+
+// ===== 印刷 =====
+function printCalendar() {
+  const t = targetDoc(); if (!t) return;
+  const es = sortEntries(t.entries || []);
+  const months = [[CONFIG.fallYear, 12], [CONFIG.springYear, 1], [CONFIG.springYear, 2], [CONFIG.springYear, 3]];
+  const pages = []; for (let i = 0; i < Math.max(1, es.length); i += 8) pages.push(es.slice(i, i + 8));
+  const conf = conflictDays(es);
+  const head = `<div class="pl">${Object.keys(MARKS).map(k => `${mk(k)} ${MARK_NAMES[k]}`).join('　')}</div>`;
+  const html = pages.map((pg, pi) => `<div class="ppage"><div class="phead"><div><div class="pt">受験カレンダー　${esc(t.hrno)}　${esc(t.name || '')}</div>${head}</div><div class="pl">印刷日 ${fmt(todayISO())}${pages.length > 1 ? `　${pi + 1} / ${pages.length}` : ''}<br>必ず大学の募集要項で最終確認すること</div></div>` +
+    months.map(([y, m]) => {
+      const n = new Date(y, m, 0).getDate();
+      const ds = Array.from({ length: 31 }, (_, i) => i < n ? `${y}-${String(m).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}` : null);
+      const cls = d => { if (!d) return 'none'; const w = wdOf(d); return w === 6 ? 'sat' : w === 0 ? 'sun' : ''; };
+      let sch = '';
+      for (let i = 0; i < 31;) { const d = ds[i]; const k = d ? S.schedule.findIndex(it => d >= it.start && d <= (it.end || it.start)) : -1;
+        if (k >= 0) { const it = S.schedule[k]; let c = 0; while (i + c < 31 && ds[i + c] && ds[i + c] <= (it.end || it.start)) c++; sch += `<td colspan="${c}" class="sch${k % 6}" style="font-size:6.5pt">${esc(it.label)}</td>`; i += c; }
+        else { sch += `<td class="${cls(d)}"></td>`; i++; } }
+      const rows = Array.from({ length: 8 }, (_, r) => { const e = pg[r]; if (!e) return `<tr><td class="plab"></td>${ds.map(d => `<td class="${cls(d)}"></td>`).join('')}</tr>`;
+        const by = {}; entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push(x.t));
+        return `<tr><td class="plab">${esc(entryLabel(e, { plain: true }))}</td>${ds.map(d => `<td class="${cls(d)}" style="${d && conf.has(d) && (by[d] || []).some(x => x === '試' || x === '試2') ? 'outline:0.6mm solid #e02424;outline-offset:-0.6mm' : ''}">${d ? (by[d] || []).map(mk).join('') : ''}</td>`).join('')}</tr>`; }).join('');
+      return `<table class="pcal"><colgroup><col class="pc-lab">${'<col>'.repeat(31)}</colgroup>
+        <tr><th rowspan="2" class="mon">${m}月</th>${ds.map(d => `<th class="${cls(d)}">${d ? +d.slice(8) : ''}</th>`).join('')}</tr>
+        <tr>${ds.map(d => `<th class="${cls(d)}">${d ? WD[wdOf(d)] : ''}</th>`).join('')}</tr>
+        <tr><td class="plab"><b>主なスケジュール</b></td>${sch}</tr>${rows}</table>`;
+    }).join('') + '</div>').join('');
+  $('#print-area').innerHTML = html;
+  setTimeout(() => window.print(), 50);
+}
+
+// ===== 操作の受け付け =====
+document.addEventListener('click', async ev => {
+  const tb = ev.target.closest('#tabs [data-tab]');
+  if (tb) { S.tab = tb.dataset.tab; if (S.tab === 'add') S.selUniv = S.selUniv; render(); return; }
+  const sb = ev.target.closest('[data-sub]');
+  if (sb) { S.sub = sb.dataset.sub; render(); return; }
+  const a = ev.target.closest('[data-act]'); if (!a) return;
+  const k = a.dataset.k;
+  switch (a.dataset.act) {
+    case 'logout': clearSubs(); S.tab = null; await signOut(auth); break;
+    case 'close': closeModal(); break;
+    case 'univ': S.selUniv = a.dataset.uc; renderAddResults(); try { await loadUniv(S.selUniv); } catch (e) { toast(errText(e)); } renderAddResults(); break;
+    case 'pick': pickModal(k); break;
+    case 'addok': await addEntry(k); break;
+    case 'del': { const t = targetDoc(); const e = t.entries.find(x => x.k === k); if (confirm(`「${entryLabel(e, { plain: true })}」を削除しますか？`)) { if (await updateEntry(k, () => null)) toast('削除しました'); } break; }
+    case 'redate': redateModal(k); break;
+    case 'redateok': { const sel = [...document.querySelectorAll('#mbody .pk:checked')].map(i => i.value); if (!sel.length) { toast('1つ以上選んでください'); break; } if (await updateEntry(k, e => { e.sel = sel; return e; })) { closeModal(); toast('保存しました'); } break; }
+    case 'ack': await updateEntry(k, e => { delete e.chg; return e; }); break;
+    case 'detail': detailModal(k); break;
+    case 'print': printCalendar(); break;
+    case 'pw': await changePw(); break;
+    case 'reset': await resetStudent(); break;
+    case 'rename': await renameStudent(); break;
+    case 'wipe': await wipeStudent(); break;
+    case 'gostu': ev.preventDefault(); S.target = a.dataset.h; S.cls = +a.dataset.h[1]; S.tab = 'stu'; S.sub = 'cal'; render(); window.scrollTo(0, 0); break;
+    case 'dprev': S.dateSel = S.dateSel > CONFIG.start ? addDays(S.dateSel, -1) : S.dateSel; render(); break;
+    case 'dnext': S.dateSel = S.dateSel < CONFIG.end ? addDays(S.dateSel, 1) : S.dateSel; render(); break;
+    case 'xlsx': await exportXLSX(); break;
+    case 'csv': exportCSV(); break;
+    case 'xlread': await readExcel(); break;
+    case 'xlsave': await saveImport(); break;
+    case 'scadd': { S.schedule = [...readScheduleForm(), { label: '新しい項目', start: CONFIG.start, end: CONFIG.start, warn: false }]; render(); break; }
+    case 'scdel': { const it = readScheduleForm(); it.splice(+a.dataset.i, 1); S.schedule = it; render(); break; }
+    case 'scsave': await saveSchedule(readScheduleForm()); break;
+  }
+});
+document.addEventListener('change', ev => {
+  const c = ev.target.closest('[data-chg]'); if (!c) return;
+  const k = c.dataset.chg;
+  if (k === 'showPast') { S.showPast = c.checked; render(); }
+  else if (k === 'qArea') { S.qArea = c.value; renderAddResults(); }
+  else if (k === 'qMode') { S.qMode = c.value; renderAddResults(); }
+  else if (k === 'qShz') { S.qShz = c.checked; renderAddResults(); }
+  else if (k === 'cls') { S.cls = +c.value; S.target = null; render(); }
+  else if (k === 'target') { S.target = c.value; render(); }
+  else if (k === 'dateSel') { if (inRange(c.value)) { S.dateSel = c.value; render(); } }
+  else if (k === 'gridAll') { S.gridAll = c.checked; render(); }
+  else if (k === 'outCls') { S.outCls = +c.value; render(); }
+});
+document.addEventListener('input', ev => { if (ev.target.id === 'q') { S.q = ev.target.value; renderAddResults(); } });
+$('#modal').addEventListener('click', ev => { if (ev.target.id === 'modal') closeModal(); });
+</script>
+</body>
+</html>
