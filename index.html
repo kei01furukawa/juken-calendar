@@ -153,8 +153,8 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .legend .mk{font-size:10px}
   .daygrp .d{width:72px}
 }
-/* 印刷：用紙はプレビューで選ぶ（横向きだけ指定）。A3横で1枚、B4・A4横でも1枚に収まるよう縮める */
-@page{size:landscape;margin:8mm}
+/* 印刷：用紙（A3・B4・A4の横）は印刷前の確認画面で選ぶ。@page の大きさはJSで入れる */
+@page{margin:8mm}
 @media print{
   body{background:#fff}
   body>*:not(#print-area){display:none !important}
@@ -176,22 +176,23 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .mk{font-size:8pt;padding:0 1px;min-width:0;margin:0}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-@media print and (max-height:262mm){
-  table.pcal th,table.pcal td{height:4.4mm;font-size:6.8pt}
-  table.pcal td.plab{font-size:6.5pt}
-  .mk{font-size:7pt}
-  .phead .pt{font-size:13pt}
+@media print{
+  #print-area.paper-B4 table.pcal th,#print-area.paper-B4 table.pcal td{height:4.4mm;font-size:6.8pt}
+  #print-area.paper-B4 table.pcal td.plab{font-size:6.5pt}
+  #print-area.paper-B4 .mk{font-size:7pt}
+  #print-area.paper-B4 .phead .pt{font-size:13pt}
+  #print-area.paper-A4 table.pcal th,#print-area.paper-A4 table.pcal td{height:3.55mm;font-size:5.6pt}
+  #print-area.paper-A4 table.pcal td.plab{font-size:5.2pt}
+  #print-area.paper-A4 table.pcal .mon{font-size:8pt}
+  #print-area.paper-A4 table.pcal{margin-bottom:1.2mm}
+  #print-area.paper-A4 .mk{font-size:5.6pt;line-height:1.1}
+  #print-area.paper-A4 .phead{margin-bottom:1mm}
+  #print-area.paper-A4 .phead .pt{font-size:11pt}
+  #print-area.paper-A4 .phead .pl{font-size:6pt}
 }
-@media print and (max-height:215mm){
-  table.pcal th,table.pcal td{height:3.55mm;font-size:5.6pt}
-  table.pcal td.plab{font-size:5.2pt}
-  table.pcal .mon{font-size:8pt}
-  table.pcal{margin-bottom:1.2mm}
-  .mk{font-size:5.6pt;line-height:1.1}
-  .phead{margin-bottom:1mm}
-  .phead .pt{font-size:11pt}
-  .phead .pl{font-size:6pt}
-}
+.paperpick{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.paperpick button{flex:1;min-width:90px;padding:12px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font:inherit}
+.paperpick button.on{border-color:var(--pri);background:var(--pri-soft);font-weight:700}
 </style>
 </head>
 <body>
@@ -1283,9 +1284,24 @@ async function saveSchedule(items) {
 }
 
 // ===== 印刷 =====
-function printCalendar() {
+const PAPERS = { A3: { size: '420mm 297mm', name: 'A3' }, B4: { size: '364mm 257mm', name: 'B4' }, A4: { size: '297mm 210mm', name: 'A4' } };
+function lastPaper() { try { const p = localStorage.getItem('jukenPaper'); return PAPERS[p] ? p : 'A3'; } catch (_) { return 'A3'; } }
+function printConfirm() {
   const t = targetDoc(); if (!t) return;
-  if (!confirm('印刷用の画面を開きます。よろしいですか？\n（開くまで少し時間がかかることがあります）')) return;
+  const cur = lastPaper();
+  openModal(`<h2>印刷しますか？</h2><p>使う用紙を選んでください（どれも横向き1枚に収まります）。</p>
+    <div class="paperpick">${Object.keys(PAPERS).map(k => `<button data-act="printgo" data-p="${k}" class="${k === cur ? 'on' : ''}">${PAPERS[k].name}横${k === 'A4' ? '<br><span class="small muted">文字が小さめ</span>' : ''}</button>`).join('')}</div>
+    <p class="muted small">印刷用の画面が開くまで、少し時間がかかることがあります。</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn sub" data-act="close">やめる</button></div>`);
+}
+function printCalendar(paper) {
+  const t = targetDoc(); if (!t) return;
+  paper = PAPERS[paper] ? paper : 'A3';
+  try { localStorage.setItem('jukenPaper', paper); } catch (_) { }
+  let ps = document.getElementById('print-page-style');
+  if (!ps) { ps = document.createElement('style'); ps.id = 'print-page-style'; document.head.appendChild(ps); }
+  ps.textContent = `@page{size:${PAPERS[paper].size};margin:8mm}`;
+  $('#print-area').className = 'paper-' + paper;
   const es = sortEntries(t.entries || []);
   const months = [[CONFIG.fallYear, 12], [CONFIG.springYear, 1], [CONFIG.springYear, 2], [CONFIG.springYear, 3]];
   const pages = []; for (let i = 0; i < Math.max(1, es.length); i += 8) pages.push(es.slice(i, i + 8));
@@ -1331,7 +1347,8 @@ document.addEventListener('click', async ev => {
     case 'redateok': { const sel = [...document.querySelectorAll('#mbody .pk:checked')].map(i => i.value); if (!sel.length) { toast('1つ以上選んでください'); break; } if (await updateEntry(k, e => { e.sel = sel; return e; })) { closeModal(); toast('保存しました'); } break; }
     case 'ack': await updateEntry(k, e => { delete e.chg; return e; }); break;
     case 'detail': detailModal(k); break;
-    case 'print': printCalendar(); break;
+    case 'print': printConfirm(); break;
+    case 'printgo': { const p = a.dataset.p; closeModal(); printCalendar(p); break; }
     case 'calmode': S.calMode = a.dataset.m; S.lastView = null; render(); break;
     case 'month': S.month = a.dataset.m; render(); break;
     case 'mprev': case 'mnext': { const i = CAL_MONTHS.indexOf(S.month) + (a.dataset.act === 'mnext' ? 1 : -1); if (i >= 0 && i < CAL_MONTHS.length) { S.month = CAL_MONTHS[i]; render(); } break; }
