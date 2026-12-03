@@ -153,8 +153,8 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .legend .mk{font-size:10px}
   .daygrp .d{width:72px}
 }
-/* 印刷（A3横） */
-@page{size:A3 landscape;margin:8mm}
+/* 印刷：用紙はプレビューで選ぶ（横向きだけ指定）。A3横で1枚、B4・A4横でも1枚に収まるよう縮める */
+@page{size:landscape;margin:8mm}
 @media print{
   body{background:#fff}
   body>*:not(#print-area){display:none !important}
@@ -166,7 +166,7 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .phead .pl{font-size:8pt}
   table.pcal{border-collapse:collapse;width:100%;table-layout:fixed;margin-bottom:2.2mm}
   table.pcal th,table.pcal td{border:0.3mm solid #8aa0c0;height:5.6mm;text-align:center;padding:0;font-size:7.5pt;overflow:hidden;white-space:nowrap}
-  table.pcal col.pc-lab{width:64mm}
+  table.pcal col.pc-lab{width:22%}
   table.pcal td.plab{text-align:left;padding-left:1mm;font-size:7pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   table.pcal th{background:#eaf0fa}
   table.pcal .sat{background:#eef3ff}
@@ -175,6 +175,22 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   table.pcal .mon{font-size:10pt;font-weight:700}
   .mk{font-size:8pt;padding:0 1px;min-width:0;margin:0}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media print and (max-height:262mm){
+  table.pcal th,table.pcal td{height:4.4mm;font-size:6.8pt}
+  table.pcal td.plab{font-size:6.5pt}
+  .mk{font-size:7pt}
+  .phead .pt{font-size:13pt}
+}
+@media print and (max-height:215mm){
+  table.pcal th,table.pcal td{height:3.55mm;font-size:5.6pt}
+  table.pcal td.plab{font-size:5.2pt}
+  table.pcal .mon{font-size:8pt}
+  table.pcal{margin-bottom:1.2mm}
+  .mk{font-size:5.6pt;line-height:1.1}
+  .phead{margin-bottom:1mm}
+  .phead .pt{font-size:11pt}
+  .phead .pl{font-size:6pt}
 }
 </style>
 </head>
@@ -558,8 +574,8 @@ async function loadUniv(uc) {
 }
 function updateFoot() {
   let t = '入試日程はベネッセの資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。';
-  const ms = Object.entries(S.metas || {}).map(([k, m]) => `${KIND_NAME[k]}：${m.fileName || ''}（${(m.importedAt || '').slice(0, 10)} 取込）`);
-  if (ms.length) t += '　データ ' + ms.join('、');
+  const ms = Object.entries(S.metas || {}).filter(([k, m]) => m.importedAt).map(([k, m]) => { const d = new Date(m.importedAt); return `${KIND_NAME[k]} ${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`; });
+  if (ms.length) t += '　データ更新日：' + ms.join('、');
   $('#foot').textContent = t;
 }
 
@@ -775,7 +791,7 @@ function calView(t) {
   const conf = conflictDays(es);
   const confDays = [...conf].filter(d => es.some(e => entryEvents(e).some(x => x.date === d && (x.t === '試' || x.t === '試2'))));
   const empty = es.length ? '' : `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
-  return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
+  return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<button class="btn sm sub" data-act="print">印刷</button></div>
     ${legendHTML()}
     ${confDays.length ? `<div class="err">試験日が重なっている日があります（赤枠）：${confDays.map(fmt).join('、')}</div>` : ''}
     ${S.calMode === 'month' ? monthView(es, conf) : wideView(es, conf)}`;
@@ -865,7 +881,7 @@ function listView(t) {
       : `<div class="evline">${mk(x.t)}<div>${entryLabel(x.e)}${(x.t === '試' || x.t === '試2') && conf.has(d) ? ' <b style="color:#b3261e">重なり</b>' : ''}</div></div>`).join('');
     return `<div class="daygrp row ${d < today ? 'past' : ''} ${d === today ? 'today' : ''}" style="align-items:flex-start;flex-wrap:nowrap"><div class="d">${fmt(d)}${d === today ? '<br><span class="small">今日</span>' : ''}</div><div class="grow">${items}</div></div>`;
   }).join('');
-  return `${legendHTML()}<div class="row" style="justify-content:space-between"><label class="small"><input type="checkbox" data-chg="showPast" ${showPast ? 'checked' : ''}> 過ぎた日も表示</label><button class="btn sm sub" data-act="print">印刷（A3横）</button></div>
+  return `${legendHTML()}<div class="row" style="justify-content:space-between"><label class="small"><input type="checkbox" data-chg="showPast" ${showPast ? 'checked' : ''}> 過ぎた日も表示</label><button class="btn sm sub" data-act="print">印刷</button></div>
     <div class="card" style="padding:8px 12px">${html || '<p class="muted">これから先の予定はありません。</p>'}</div>`;
 }
 
@@ -1175,7 +1191,7 @@ async function loadXLSX() {
 function adminView() {
   const ms = S.metas || {};
   const pi = S.pendingImport;
-  const st = k => { const m = ms[k]; return m ? `${esc(m.fileName)}（${(m.importedAt || '').slice(0, 10)} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'; };
+  const st = k => { const m = ms[k]; return m ? `${esc(m.fileName)}（${m.importedAt ? new Date(m.importedAt).toLocaleDateString('ja-JP') : ''} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'; };
   const piMsg = pi ? (pi.kind === 'koku'
     ? `国公立 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校、個別試験なし ${pi.conv.stats.noIndiv}件、連続した試験日 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件、(W)付き ${pi.conv.stats.wMark}件`
     : `私立 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校（推薦・総合型など ${pi.conv.stats.excluded}件を除外）、日程未掲載 ${pi.conv.stats.noDate}件、試験日が複数 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件`) : '';
@@ -1269,6 +1285,7 @@ async function saveSchedule(items) {
 // ===== 印刷 =====
 function printCalendar() {
   const t = targetDoc(); if (!t) return;
+  if (!confirm('印刷用の画面を開きます。よろしいですか？\n（開くまで少し時間がかかることがあります）')) return;
   const es = sortEntries(t.entries || []);
   const months = [[CONFIG.fallYear, 12], [CONFIG.springYear, 1], [CONFIG.springYear, 2], [CONFIG.springYear, 3]];
   const pages = []; for (let i = 0; i < Math.max(1, es.length); i += 8) pages.push(es.slice(i, i + 8));
