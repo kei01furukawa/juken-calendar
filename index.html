@@ -160,13 +160,13 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
     <div id="panel"></div>
   </section>
 </main>
-<footer class="foot" id="foot">入試日程は河合塾の資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。</footer>
+<footer class="foot" id="foot">入試日程はベネッセの資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。</footer>
 <div id="modal" hidden><div class="mbox" id="mbody"></div></div>
 <div id="toast"></div>
 <div id="print-area"></div>
 
 <script>
-// 河合塾「2027_私立全データ」シートを、受験カレンダー用の大学別データに変換する
+// ベネッセ「2027_私立全データ」シートを、受験カレンダー用の大学別データに変換する
 // ブラウザ（管理画面）とNode（検証）の両方で使う
 (function (root) {
   'use strict';
@@ -190,7 +190,7 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   const md = v => { const t = s(v); return /^\d{2}\/\d{2}$/.test(t) ? t : ''; };
 
   // rows: シートを2次元配列にしたもの（A列から）
-  function convertKawaiRows(rows) {
+  function convertExamRows(rows) {
     let hi = -1, off = 0;
     for (let i = 0; i < Math.min(rows.length, 12); i++) {
       const r = rows[i] || [];
@@ -200,7 +200,7 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
     if (hi < 0) throw new Error('見出し行が見つかりません。シート「2027_私立全データ」が入ったExcelを選んでください。');
     const H = rows[hi];
     for (const [k, v] of Object.entries(EXPECT)) {
-      if (s(H[off + Number(k)]) !== v) throw new Error(`列の並びが想定と違います（「${v}」の列）。河合塾のExcelの形式が変わった可能性があります。`);
+      if (s(H[off + Number(k)]) !== v) throw new Error(`列の並びが想定と違います（「${v}」の列）。ベネッセのExcelの形式が変わった可能性があります。`);
     }
     const shzCol = H.findIndex(x => s(x).replace(/\s|　/g, '') === '静岡');
     if (shzCol < 0) throw new Error('試験会場の「静岡」の列が見つかりません。');
@@ -262,7 +262,7 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
     return { index, univs, stats };
   }
 
-  const api = { convertKawaiRows, EXCLUDE_WORDS, EXCLUDE_MONTHS };
+  const api = { convertExamRows, EXCLUDE_WORDS, EXCLUDE_MONTHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.JukenConvert = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -343,14 +343,16 @@ function closeModal() { $('#modal').hidden = true; $('#mbody').innerHTML = ''; }
 
 function errText(e) {
   const c = e && e.code || '';
-  if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'HRNO（ID）またはパスワードが違います。まだ登録していない人は「はじめて使う」から登録してください。';
+  const tail = c ? `（${c}）` : '';
+  if (/invalid-email/.test(c)) return 'IDの形が正しくありません。半角の英数字で入れてください。' + tail;
+  if (/invalid-credential|wrong-password|user-not-found|invalid-login-credentials/.test(c)) return 'HRNO（ID）またはパスワードが違います。まだ登録していない人は「はじめて使う」から登録してください。' + tail;
   if (/too-many-requests/.test(c)) return '操作が集中しているか、失敗が続いたため、一時的に止められています。しばらく待ってからもう一度試してください。';
   if (/network-request-failed|unavailable/.test(c)) return 'ネットワークにつながりません。通信状態を確認してください。';
   if (/weak-password/.test(c)) return 'パスワードが短すぎます。8文字以上にしてください。';
-  if (/operation-not-allowed/.test(c)) return 'ログインの設定が有効になっていません。管理者に連絡してください。';
+  if (/operation-not-allowed/.test(c)) return 'ログインの設定（メール/パスワード）が有効になっていません。管理者に連絡してください。' + tail;
   if (/permission-denied/.test(c)) return 'この操作をする権限がありません。';
   if (/requires-recent-login/.test(c)) return 'もう一度ログインしてから試してください。';
-  return (e && e.message) || '不明なエラーが起きました。';
+  return ((e && e.message) || '不明なエラーが起きました。') + (c && !(e.message || '').includes(c) ? tail : '');
 }
 
 // ===== 状態 =====
@@ -426,7 +428,7 @@ async function loadUniv(uc) {
   S.univCache[uc] = u; return u;
 }
 function updateFoot() {
-  let t = '入試日程は河合塾の資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。';
+  let t = '入試日程はベネッセの資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。';
   if (S.meta) t += `　データ：${S.meta.fileName || ''}（${(S.meta.importedAt || '').slice(0, 10)} 取込）`;
   $('#foot').textContent = t;
 }
@@ -514,19 +516,20 @@ function showLogin(msg) {
   L.querySelectorAll('input').forEach(i => i.onkeydown = ev => { if (ev.key === 'Enter') go.click(); });
 }
 async function doLogin() {
-  const id = $('#l-id').value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const id = $('#l-id').value.normalize('NFKC').replace(/\s/g, '').toLowerCase();
   const pw = $('#l-pw').value;
   if (!id || !pw) return showLogin('HRNO（ID）とパスワードを入れてください。');
   $('#l-go').disabled = true;
   try {
     let email;
     if (/^\d{4}$/.test(id)) { if (!HRNO_RE.test(id)) throw new Error('HRNOの形が正しくありません（例：3901）。'); email = `${id}-${await getGen(id)}@${CONFIG.studentDomain}`; }
+    else if (id.includes('@')) email = id;
     else email = `${id}@${CONFIG.staffDomain}`;
     await signInWithEmailAndPassword(auth, email, pw);
   } catch (e) { showLogin(errText(e)); }
 }
 async function doRegister() {
-  const h = $('#r-id').value.trim().replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+  const h = $('#r-id').value.normalize('NFKC').replace(/\s/g, '');
   const name = $('#r-name').value.trim().replace(/\s+/g, ' ');
   const pw = $('#r-pw').value, pw2 = $('#r-pw2').value;
   const keep = () => { $('#r-id').value = h; $('#r-name').value = name; };
@@ -684,7 +687,7 @@ function listView(t) {
 // --- 入試を追加 ---
 function addView() {
   const t = targetDoc();
-  if (!S.meta) return `<div class="notice">入試データがまだ取り込まれていません。管理者が河合塾のExcelを取り込むと検索できるようになります。</div>`;
+  if (!S.meta) return `<div class="notice">入試データがまだ取り込まれていません。管理者がベネッセのExcelを取り込むと検索できるようになります。</div>`;
   const areas = Object.keys(AREAS).map(a => `<option ${S.qArea === a ? 'selected' : ''}>${a}</option>`).join('');
   return `<div class="card">
     <h2>入試を探して追加${S.role !== 'student' && t ? `（${esc(t.hrno)} ${esc(t.name || '')}）` : ''}</h2>
@@ -780,7 +783,7 @@ function entriesView(t) {
     const v = e.ev; const ex = entryExams(e);
     return `<div class="entry"><div class="t">${entryLabel(e)}</div>
       <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${ex.map(d => `<span>${mk('試')} ${fmt(d)}</span>`).join('')}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
-      ${e.chg ? '<div class="muted small" style="color:#c2410c">河合塾のデータ更新で日程が変わりました。内容を確認してください。</div>' : ''}
+      ${e.chg ? '<div class="muted small" style="color:#c2410c">ベネッセのデータ更新で日程が変わりました。内容を確認してください。</div>' : ''}
       ${e.gone ? '<div class="muted small">最新のデータにこの入試が見つかりません。募集要項で確認してください。</div>' : ''}
       <div class="row" style="margin-top:6px">${(v.ex || []).length > 1 ? `<button class="btn sm sub" data-act="redate" data-k="${esc(e.k)}">試験日を選び直す</button>` : ''}${e.chg ? `<button class="btn sm sub" data-act="ack" data-k="${esc(e.k)}">確認した</button>` : ''}<button class="btn sm warn" data-act="del" data-k="${esc(e.k)}">削除</button></div></div>`;
   }).join('');
@@ -961,7 +964,7 @@ function adminView() {
   const m = S.meta;
   const pi = S.pendingImport;
   const sch = S.schedule.map((it, i) => `<tr><td><input type="text" class="sc-l" value="${esc(it.label)}"></td><td><input type="date" class="sc-s" value="${it.start}"></td><td><input type="date" class="sc-e" value="${it.end || it.start}"></td><td style="text-align:center"><input type="checkbox" class="sc-w" ${it.warn ? 'checked' : ''}></td><td><button class="btn sm warn" data-act="scdel" data-i="${i}">削除</button></td></tr>`).join('');
-  return `<div class="card"><h2>河合塾Excelの取り込み</h2>
+  return `<div class="card"><h2>ベネッセのExcelの取り込み</h2>
     <p class="muted">今のデータ：${m ? `${esc(m.fileName)}（${(m.importedAt || '').slice(0, 10)} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'}</p>
     <p class="muted small">「2027-shikenbibetu-shiritu.xlsx」のような、シート「〜_私立全データ」が入ったファイルを選びます。読み込みには数十秒かかります。PCで行ってください。</p>
     <input type="file" id="xl" accept=".xlsx"> <button class="btn" data-act="xlread">読み込む</button>
@@ -984,7 +987,7 @@ async function readExcel() {
     if (!sn) throw new Error('シート「〜_私立全データ」が見つかりません。');
     const wb = X.read(buf, { type: 'array', sheets: [sn], dense: true });
     const rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, blankrows: true });
-    const conv = window.JukenConvert.convertKawaiRows(rows);
+    const conv = window.JukenConvert.convertExamRows(rows);
     S.pendingImport = { conv, fileName: f.name };
     render();
   } catch (e) { msg.textContent = ''; toast(errText(e)); const st = $('#imp-status'); if (st) st.innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
