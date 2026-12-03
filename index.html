@@ -49,6 +49,7 @@ input.w100{width:100%}
 .b-chg{color:#fff;border-color:#c2410c;background:#c2410c}
 .b-gone{color:#fff;border-color:#6b7280;background:#6b7280}
 .b-nodate{color:#555;border-color:#bbb;background:#f2f2f2}
+.b-koku{color:#3b2c85;border-color:#b9ade8;background:#efeafe}
 /* 記号 */
 .mk{display:inline-block;min-width:1.6em;text-align:center;font-size:12px;font-weight:700;border-radius:4px;padding:0 3px;line-height:1.5;margin:1px}
 .mk-web{background:#e3eefc;color:#1d4f91}
@@ -286,13 +287,92 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
       v.uc, v.u, v.pref, v.recs.length,
       v.recs.some(r => r[5]) ? 1 : 0,
       v.recs.some(r => r[16]) ? 1 : 0,
-      v.recs.some(r => !r[5] || r[9]) ? 1 : 0,
+      v.recs.some(r => !r[5] || r[9]) ? 1 : 0, 'shi',
     ]).sort((a, b) => a[0].localeCompare(b[0]));
     stats.univCount = index.length;
-    return { index, univs, stats };
+    Object.values(univs).forEach(v => v.kind = 'shi');
+    return { index, univs, stats, kind: 'shi' };
   }
 
-  const api = { convertExamRows, EXCLUDE_WORDS, EXCLUDE_MONTHS };
+  // ===== 国公立（ベネッセ「2027chihou_koku_〜.xlsx」シート「全国」） =====
+  const NITTEI = { '前': '前期', '中': '中期', '後': '後期', '独': '独自日程' };
+  const pad2 = n => String(n).padStart(2, '0');
+  // 「2/25」「2/25～26」「2/28～3/1」「3/12(W)」「－」を日付の並びにする
+  function parseKokuDates(v) {
+    let t = s(v), notes = [];
+    if (/\(W\)|（W）/.test(t)) { notes.push('(W)'); t = t.replace(/\(W\)|（W）/g, '').trim(); }
+    if (!t || /^[－\-ー―]$/.test(t)) return { dates: [], none: true, notes };
+    const m = t.match(/^(\d{1,2})\/(\d{1,2})(?:[～~〜](?:(\d{1,2})\/)?(\d{1,2}))?$/);
+    if (!m) { notes.push('試験日：' + t); return { dates: [], none: false, notes }; }
+    const sm = +m[1], sd = +m[2], em = m[4] ? (m[3] ? +m[3] : sm) : sm, ed = m[4] ? +m[4] : sd;
+    const out = []; const cur = new Date(2027, sm - 1, sd), last = new Date(2027, em - 1, ed);
+    while (cur <= last && out.length < 10) { out.push(pad2(cur.getMonth() + 1) + '/' + pad2(cur.getDate())); cur.setDate(cur.getDate() + 1); }
+    return { dates: out, none: false, notes };
+  }
+  function convertKokuRows(rows) {
+    let hi = -1;
+    for (let i = 0; i < Math.min(rows.length, 6); i++) {
+      const r = (rows[i] || []).map(s);
+      if (r.includes('大学名') && r.includes('試験日') && r.includes('日程')) { hi = i; break; }
+    }
+    if (hi < 0) throw new Error('国公立のファイルの見出し行（大学名・日程・試験日）が見つかりません。');
+    const H = rows[hi].map(s);
+    const col = name => H.indexOf(name);
+    const need = ['年度', '大学', '学部', '学科', '日程', '方式', '大学名', '学部名', '学科名', '方式名', '試験日', '北海道', '静岡', '沖縄'];
+    for (const n of need) if (col(n) < 0) throw new Error(`国公立のファイルに「${n}」の列が見つかりません。形式が変わった可能性があります。`);
+    const cU = col('大学'), cF = col('学部'), cD = col('学科'), cN = H.indexOf('日程'), cM = col('方式');
+    const cN2 = H.indexOf('日程', cN + 1); // 文字の「前・後」の列
+    const cUn = col('大学名'), cFn = col('学部名'), cDn = col('学科名'), cMn = col('方式名'), cEx = col('試験日');
+    const cPrefCode = col('県'), cNight = col('昼夜'), cNew = col('新設');
+    const p0 = col('北海道'), p47 = col('沖縄'), cShz = col('静岡');
+    const prefNames = H.slice(p0, p47 + 1);
+    if (prefNames.length !== 47) throw new Error('国公立のファイルの都道府県の列が47になっていません。');
+    const univs = {};
+    const stats = { total: 0, kept: 0, excluded: 0, noDate: 0, multiDate: 0, kyo: 0, shizuoka: 0, noIndiv: 0, wMark: 0 };
+    for (let i = hi + 1; i < rows.length; i++) {
+      const r = rows[i]; if (!r) continue;
+      const uc = s(r[cU]);
+      if (!/^[12]\d{3}$/.test(uc)) continue;
+      stats.total++;
+      const nit = s(r[cN2 >= 0 ? cN2 : cN]);
+      const nitName = NITTEI[nit] || nit;
+      const method = [nitName, s(r[cMn])].filter(Boolean).join('・');
+      const pd = parseKokuDates(r[cEx]);
+      const notes = [...pd.notes];
+      if (pd.none) { notes.push('個別試験なし'); stats.noIndiv++; }
+      if (cNew >= 0 && s(r[cNew])) notes.push('新設');
+      if (cNight >= 0 && s(r[cNight]) === '1') notes.push('夜間');
+      if (pd.notes.includes('(W)')) stats.wMark++;
+      const shz = s(r[cShz]) ? 1 : 0;
+      const rec = [
+        'K' + [uc, s(r[cF]), s(r[cD]), s(r[cN]), s(r[cM])].join('-'), // 0 key
+        s(r[cFn]), s(r[cDn]), method, '', 0,
+        '', '', '', pd.dates.join(','), '', '', '', 0, '', '',
+        shz, '', '',
+        'koku',              // 19 区分
+        notes.join('・'),     // 20 注記
+      ];
+      const prefCode = +s(r[cPrefCode]);
+      if (!univs[uc]) univs[uc] = { uc, u: s(r[cUn]), pref: prefNames[prefCode - 1] || '', recs: [], kind: 'koku' };
+      univs[uc].recs.push(rec);
+      stats.kept++;
+      if (shz) stats.shizuoka++;
+      if (pd.dates.length > 1) stats.multiDate++;
+      if (!pd.dates.length) stats.noDate++;
+    }
+    const index = Object.values(univs).map(v => [v.uc, v.u, v.pref, v.recs.length, 0, v.recs.some(r => r[16]) ? 1 : 0, 1, 'koku']).sort((a, b) => a[0].localeCompare(b[0]));
+    stats.univCount = index.length;
+    return { index, univs, stats, kind: 'koku' };
+  }
+  // シート名からどちらの形式かを決める
+  function detectKind(sheetNames) {
+    const shi = sheetNames.find(n => /私立全データ/.test(n));
+    if (shi) return { kind: 'shi', sheet: shi };
+    if (sheetNames.includes('全国')) return { kind: 'koku', sheet: '全国' };
+    return null;
+  }
+
+  const api = { convertExamRows, convertKokuRows, parseKokuDates, detectKind, EXCLUDE_WORDS, EXCLUDE_MONTHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.JukenConvert = api;
 })(typeof self !== 'undefined' ? self : this);
@@ -404,10 +484,16 @@ function snapshotFromRec(r) {
   };
 }
 function recToEntry(u, r, sel) {
-  return { k: r[0], uc: u.uc, u: u.u, f: r[1], d: r[2], m: r[3], rn: r[4], kyo: !!r[5], shz: !!r[16], ev: snapshotFromRec(r), sel, at: new Date().toISOString() };
+  const e = { k: r[0], uc: u.uc, u: u.u, f: r[1], d: r[2], m: r[3], rn: r[4], kyo: !!r[5], shz: !!r[16], ev: snapshotFromRec(r), sel, at: new Date().toISOString() };
+  if (r[19] === 'koku') { e.kind = 'koku'; e.note = r[20] || ''; }
+  return e;
 }
-function entryExams(e) { const ex = e.ev.ex || []; return (e.sel && e.sel.length) ? e.sel : (ex.length === 1 ? ex : []); }
-function needsDatePick(e) { return (e.ev.ex || []).length > 1 && !(e.sel && e.sel.length); }
+const isKoku = e => e.kind === 'koku';
+// 国公立の「2/25～26」は両日とも受ける。私立で試験日が複数ある入試は、生徒が選んだ日だけ
+function entryExams(e) { const ex = e.ev.ex || []; if (isKoku(e)) return ex; return (e.sel && e.sel.length) ? e.sel : (ex.length === 1 ? ex : []); }
+function needsDatePick(e) { return !isKoku(e) && (e.ev.ex || []).length > 1 && !(e.sel && e.sel.length); }
+const kokuNoIndiv = e => isKoku(e) && (e.note || '').includes('個別試験なし');
+function kokuExamText(ex) { if (!ex.length) return ''; return ex.length > 1 ? `${fmt(ex[0])}〜${fmt(ex[ex.length - 1])}` : fmt(ex[0]); }
 function entryEvents(e) {
   const v = e.ev, o = [];
   if (v.web) o.push({ date: v.web, t: '出' });
@@ -423,44 +509,57 @@ function hasNoDate(e) { const v = e.ev; return !v.web && !v.mail && !(v.ex || []
 function entryLabel(e, opt = {}) {
   const meth = [e.m, e.rn].filter(Boolean).join('・');
   const main = `${e.u} ${e.f}${e.d ? '／' + e.d : ''}${meth ? '＜' + meth + '＞' : ''}`;
-  if (opt.plain) return main + (e.kyo ? ' 共' : '');
+  if (opt.plain) return main + (e.kyo ? ' 共' : '') + (isKoku(e) ? ' 国公立' : '');
   let b = '';
+  if (isKoku(e)) b += '<span class="badge b-koku">国公立</span>';
   if (e.kyo) b += '<span class="badge b-kyo">共</span>';
   if (e.shz) b += '<span class="badge b-shz">静</span>';
   if (e.chg) b += '<span class="badge b-chg">日程更新</span>';
   if (e.gone) b += '<span class="badge b-gone">データなし</span>';
-  if (hasNoDate(e)) b += '<span class="badge b-nodate">日程未掲載</span>';
+  if (kokuNoIndiv(e)) b += '<span class="badge b-nodate">個別試験なし</span>';
+  else if (hasNoDate(e)) b += '<span class="badge b-nodate">日程未掲載</span>';
+  if (isKoku(e) && (e.note || '').includes('(W)')) b += '<span class="badge b-nodate">(W)</span>';
   if (needsDatePick(e) && !opt.noPick) b += '<span class="badge b-chg">試験日を選んでください</span>';
   return esc(main) + b;
 }
 function sortKey(e) { const ex = entryExams(e); return ex[0] || e.ev.web || e.ev.p1 || '9999'; }
 const sortEntries = es => [...es].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
 function warnDays() { const s = new Set(); S.schedule.filter(i => i.warn).forEach(i => rangeDays(i.start, i.end || i.start).forEach(d => s.add(d))); return s; }
+// 同じ日に試験が2つ以上ある日。主なスケジュール（共テ・国公立前期など）と重なる日は、私立の試験だけを警告する
 function conflictDays(entries) {
-  const cnt = {}; entries.forEach(e => new Set(entryEvents(e).filter(x => x.t === '試' || x.t === '試2').map(x => x.date)).forEach(d => cnt[d] = (cnt[d] || 0) + 1));
-  const w = warnDays(), c = new Set();
-  Object.entries(cnt).forEach(([d, n]) => { if (n > 1 || w.has(d)) c.add(d); });
+  const cnt = {}, w = warnDays(), c = new Set();
+  entries.forEach(e => new Set(entryEvents(e).filter(x => x.t === '試' || x.t === '試2').map(x => x.date)).forEach(d => {
+    cnt[d] = (cnt[d] || 0) + 1; if (!isKoku(e) && w.has(d)) c.add(d);
+  }));
+  Object.entries(cnt).forEach(([d, n]) => { if (n > 1) c.add(d); });
   return c;
 }
 
 async function getGen(h) { const s = await getDoc(doc(db, 'gens', h)); return s.exists() ? String(s.data().gen) : '0'; }
+const META_ID = { shi: 'meta', koku: 'metaKoku' };
+const KIND_NAME = { shi: '私立', koku: '国公立' };
 async function loadIndex() {
-  try {
-    const s = await getDoc(doc(db, 'master', 'meta'));
-    if (s.exists()) { S.meta = s.data(); S.index = JSON.parse(S.meta.index || '[]'); } else { S.meta = null; S.index = []; }
-  } catch (e) { S.meta = null; S.index = []; console.warn(e); }
+  S.metas = {}; S.index = [];
+  for (const kind of ['shi', 'koku']) {
+    try {
+      const s = await getDoc(doc(db, 'master', META_ID[kind]));
+      if (s.exists()) { S.metas[kind] = s.data(); S.index.push(...JSON.parse(s.data().index || '[]').map(r => r.length >= 8 ? r : [...r, kind])); }
+    } catch (e) { console.warn(e); }
+  }
+  S.meta = S.metas.shi || S.metas.koku || null;
   updateFoot();
 }
 async function loadUniv(uc) {
   if (S.univCache[uc]) return S.univCache[uc];
   const s = await getDoc(doc(db, 'masterUniv', uc));
   if (!s.exists()) throw new Error('この大学のデータが見つかりません。');
-  const d = s.data(); const u = { uc: d.uc, u: d.u, pref: d.pref, recs: JSON.parse(d.recs) };
+  const d = s.data(); const u = { uc: d.uc, u: d.u, pref: d.pref, kind: d.kind || 'shi', recs: JSON.parse(d.recs) };
   S.univCache[uc] = u; return u;
 }
 function updateFoot() {
   let t = '入試日程はベネッセの資料をもとにしています。変更されている場合があるので、必ず大学の募集要項で最終確認してください。';
-  if (S.meta) t += `　データ：${S.meta.fileName || ''}（${(S.meta.importedAt || '').slice(0, 10)} 取込）`;
+  const ms = Object.entries(S.metas || {}).map(([k, m]) => `${KIND_NAME[k]}：${m.fileName || ''}（${(m.importedAt || '').slice(0, 10)} 取込）`);
+  if (ms.length) t += '　データ ' + ms.join('、');
   $('#foot').textContent = t;
 }
 
@@ -779,8 +878,9 @@ function addView() {
     <h2>入試を探して追加${S.role !== 'student' && t ? `（${esc(t.hrno)} ${esc(t.name || '')}）` : ''}</h2>
     <div class="row">
       <input type="text" id="q" class="grow" placeholder="大学名の一部（例：早稲田、静岡、看護）" value="${esc(S.q)}">
+      <select data-chg="qKind"><option value="">私立・国公立</option><option value="shi" ${S.qKind === 'shi' ? 'selected' : ''}>私立のみ</option><option value="koku" ${S.qKind === 'koku' ? 'selected' : ''}>国公立のみ</option></select>
       <select data-chg="qArea"><option value="">すべての地域</option>${areas}</select>
-      <select data-chg="qMode"><option value="all" ${S.qMode === 'all' ? 'selected' : ''}>すべての方式</option><option value="ind" ${S.qMode === 'ind' ? 'selected' : ''}>個別試験あり</option><option value="kyo" ${S.qMode === 'kyo' ? 'selected' : ''}>共テ利用</option></select>
+      <select data-chg="qMode" ${S.qKind === 'koku' ? 'hidden' : ''}><option value="all" ${S.qMode === 'all' ? 'selected' : ''}>すべての方式</option><option value="ind" ${S.qMode === 'ind' ? 'selected' : ''}>個別試験あり</option><option value="kyo" ${S.qMode === 'kyo' ? 'selected' : ''}>共テ利用</option></select>
       <label class="small"><input type="checkbox" data-chg="qShz" ${S.qShz ? 'checked' : ''}> 静岡会場あり</label>
     </div>
     <div id="add-results"></div>
@@ -790,18 +890,21 @@ function renderAddResults() {
   const box = $('#add-results'); if (!box) return;
   const q = S.q.trim();
   const prefs = S.qArea ? AREAS[S.qArea] : null;
-  let list = S.index.filter(r => (!q || r[1].includes(q)) && (!prefs || prefs.includes(r[2])) && (!S.qShz || r[5]) && (S.qMode !== 'kyo' || r[4]) && (S.qMode !== 'ind' || r[6]));
+  // 方式（共テ利用／個別試験あり）の絞り込みは私立だけに使う
+  let list = S.index.filter(r => (!q || r[1].includes(q)) && (!prefs || prefs.includes(r[2])) && (!S.qShz || r[5]) && (!S.qKind || r[7] === S.qKind)
+    && (r[7] === 'koku' || ((S.qMode !== 'kyo' || r[4]) && (S.qMode !== 'ind' || r[6]))));
   const total = list.length;
   if (!q && !prefs && !S.qShz) { box.innerHTML = `<p class="muted">大学名を入れるか、地域を選んでください（${S.index.length}校）。</p>` + (S.selUniv ? univDetailHTML() : ''); return; }
   list = list.slice(0, 120);
   box.innerHTML = `<div class="muted small" style="margin-top:8px">${total}校${total > 120 ? '（先頭の120校を表示。条件をしぼってください）' : ''}</div>
-    <div class="ulist">${list.map(r => `<button data-act="univ" data-uc="${r[0]}" class="${S.selUniv === r[0] ? 'on' : ''}">${esc(r[1])}<br><span class="muted small">${esc(r[2])}・${r[3]}件</span></button>`).join('')}</div>
+    <div class="ulist">${list.map(r => `<button data-act="univ" data-uc="${r[0]}" class="${S.selUniv === r[0] ? 'on' : ''}">${esc(r[1])}${r[7] === 'koku' ? '<span class="badge b-koku">国公立</span>' : ''}<br><span class="muted small">${esc(r[2])}・${r[3]}件</span></button>`).join('')}</div>
     ${S.selUniv ? univDetailHTML() : ''}`;
 }
 function univDetailHTML() {
   const u = S.univCache[S.selUniv];
   if (!u) return `<p class="muted">読み込み中…</p>`;
   const t = targetDoc(); const have = new Set((t && t.entries || []).map(e => e.k));
+  if (u.kind === 'koku') return kokuDetailHTML(u, have);
   let recs = u.recs.filter(r => (!S.qShz || r[16]) && (S.qMode !== 'kyo' || r[5]) && (S.qMode !== 'ind' || !r[5] || r[9]));
   let lastF = null, rows = '';
   recs.forEach(r => {
@@ -820,6 +923,20 @@ function univDetailHTML() {
     <div class="tblwrap"><table class="tbl"><thead><tr><th>学科</th><th>方式</th><th>出願締切</th><th>試験日</th><th>合格発表</th>${CONFIG.showHensa ? '<th>偏差値</th>' : ''}<th></th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">条件に合う入試がありません。</td></tr>'}</tbody></table></div>
     <p class="muted small">手続締切などの日程は、追加したあとカレンダーで確認できます。</p>`;
 }
+function kokuDetailHTML(u, have) {
+  const recs = u.recs.filter(r => !S.qShz || r[16]);
+  let lastF = null, rows = '';
+  recs.forEach(r => {
+    if (r[1] !== lastF) { rows += `<tr class="grp"><td colspan="5">${esc(r[1])}学部</td></tr>`; lastF = r[1]; }
+    const ex = r[9] ? r[9].split(',').map(mdToISO) : [];
+    rows += `<tr><td>${esc(r[2] || '－')}${r[16] ? '<span class="badge b-shz">静</span>' : ''}</td><td>${esc(r[3])}</td>
+      <td>${ex.length ? kokuExamText(ex) : '<span class="muted">個別試験なし</span>'}</td><td class="small">${esc((r[20] || '').replace('個別試験なし', '').replace(/^・|・$/g, ''))}</td>
+      <td>${have.has(r[0]) ? '<span class="muted small">登録済み</span>' : `<button class="btn sm" data-act="pick" data-k="${esc(r[0])}">追加</button>`}</td></tr>`;
+  });
+  return `<h3>${esc(u.u)}（${esc(u.pref)}）<span class="badge b-koku">国公立</span></h3>
+    <div class="tblwrap"><table class="tbl"><thead><tr><th>学科</th><th>日程</th><th>試験日</th><th>備考</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="muted">条件に合う入試がありません。</td></tr>'}</tbody></table></div>
+    <p class="muted small">国公立のデータには試験日だけが入っています。出願期間・合格発表・入学手続は募集要項で確認してください（出願期間は「主なスケジュール」にも出ています）。「(W)」の意味は資料に書かれていないため、募集要項で確認してください。</p>`;
+}
 function pickModal(k) {
   const u = S.univCache[S.selUniv]; const r = u.recs.find(x => x[0] === k); if (!r) return;
   const e = recToEntry(u, r, []);
@@ -830,21 +947,27 @@ function pickModal(k) {
   const w = warnDays();
   const note = d => (taken.has(d) ? ' <b style="color:#b3261e">他の試験と重なり</b>' : '') + (w.has(d) ? ' <b style="color:#b3261e">主なスケジュールと重なり</b>' : '');
   let pick = '';
-  if (ex.length > 1) pick = `<p><b>受ける試験日を選んでください（複数可）</b></p>` + ex.map(d => `<label style="display:block;margin:4px 0"><input type="checkbox" class="pk" value="${d}"> ${fmt(d)}${note(d)}</label>`).join('');
+  if (isKoku(e)) {
+    const n2 = d => taken.has(d) ? ' <b style="color:#b3261e">他の試験と重なり</b>' : '';
+    pick = ex.length ? `<p>試験日：${ex.map(d => fmt(d) + n2(d)).join('、')}${ex.length > 1 ? '（続けて行われます）' : ''}</p>` : `<p class="muted">個別試験はありません（共通テストなどで判定）。</p>`;
+    if (e.note) pick += `<p class="small">備考：${esc(e.note)}${e.note.includes('(W)') ? '（「(W)」の意味は資料に書かれていないため、募集要項で確認してください）' : ''}</p>`;
+    pick += '<p class="muted small">国公立のデータには、出願期間・合格発表・入学手続の日付は入っていません。</p>';
+  }
+  else if (ex.length > 1) pick = `<p><b>受ける試験日を選んでください（複数可）</b></p>` + ex.map(d => `<label style="display:block;margin:4px 0"><input type="checkbox" class="pk" value="${d}"> ${fmt(d)}${note(d)}</label>`).join('');
   else if (ex.length === 1) pick = `<p>試験日：${fmt(ex[0])}${note(ex[0])}</p>`;
   else pick = `<p class="muted">${e.kyo ? '共通テストの成績で判定する方式です（個別試験なし）。' : '試験日はまだ掲載されていません（データ更新後に表示されます）。'}</p>`;
   const v = e.ev;
   openModal(`<h2>${entryLabel(e, { noPick: true })}</h2>${pick}
     <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定・非公表</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
-    <p class="muted small">WEB出願のあとに書類の郵送が必要な場合があります。必ず募集要項で確認してください。</p>
+    ${isKoku(e) ? '' : '<p class="muted small">WEB出願のあとに書類の郵送が必要な場合があります。必ず募集要項で確認してください。</p>'}
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sub" data-act="close">やめる</button><button class="btn" data-act="addok" data-k="${esc(k)}">登録する</button></div>`);
 }
 async function addEntry(k) {
   const u = S.univCache[S.selUniv]; const r = u.recs.find(x => x[0] === k);
   const sel = [...document.querySelectorAll('#mbody .pk:checked')].map(i => i.value);
   const e = recToEntry(u, r, []);
-  if (e.ev.ex.length > 1 && !sel.length) { toast('試験日を1つ以上選んでください'); return; }
-  e.sel = e.ev.ex.length > 1 ? sel : [];
+  if (!isKoku(e) && e.ev.ex.length > 1 && !sel.length) { toast('試験日を1つ以上選んでください'); return; }
+  e.sel = !isKoku(e) && e.ev.ex.length > 1 ? sel : [];
   const t = targetDoc();
   const es = [...(t.entries || [])];
   if (es.some(x => x.k === k)) { toast('すでに登録されています'); closeModal(); return; }
@@ -871,7 +994,8 @@ function entriesView(t) {
       <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${ex.map(d => `<span>${mk('試')} ${fmt(d)}</span>`).join('')}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
       ${e.chg ? '<div class="muted small" style="color:#c2410c">ベネッセのデータ更新で日程が変わりました。内容を確認してください。</div>' : ''}
       ${e.gone ? '<div class="muted small">最新のデータにこの入試が見つかりません。募集要項で確認してください。</div>' : ''}
-      <div class="row" style="margin-top:6px">${(v.ex || []).length > 1 ? `<button class="btn sm sub" data-act="redate" data-k="${esc(e.k)}">試験日を選び直す</button>` : ''}${e.chg ? `<button class="btn sm sub" data-act="ack" data-k="${esc(e.k)}">確認した</button>` : ''}<button class="btn sm warn" data-act="del" data-k="${esc(e.k)}">削除</button></div></div>`;
+      ${isKoku(e) ? `<div class="muted small">${e.note ? '備考：' + esc(e.note) + '。' : ''}出願期間・合格発表・入学手続は募集要項で確認してください。</div>` : ''}
+      <div class="row" style="margin-top:6px">${!isKoku(e) && (v.ex || []).length > 1 ? `<button class="btn sm sub" data-act="redate" data-k="${esc(e.k)}">試験日を選び直す</button>` : ''}${e.chg ? `<button class="btn sm sub" data-act="ack" data-k="${esc(e.k)}">確認した</button>` : ''}<button class="btn sm warn" data-act="del" data-k="${esc(e.k)}">削除</button></div></div>`;
   }).join('');
 }
 function redateModal(k) {
@@ -891,6 +1015,7 @@ function detailModal(k) {
   openModal(`<h2>${entryLabel(e)}</h2>
     <table class="tbl">${evs.map(x => `<tr><td>${mk(x.t)} ${MARK_NAMES[x.t]}</td><td>${fmt(x.date)}${inRange(x.date) ? '' : ' <span class="muted small">（表示期間外）</span>'}</td></tr>`).join('') || '<tr><td class="muted">日程は未掲載です。</td></tr>'}</table>
     ${e.ev.p1x ? '<p class="muted small">合格発表日は未定・非公表です。</p>' : ''}
+    ${isKoku(e) ? `<p class="small">${e.note ? '備考：' + esc(e.note) + '<br>' : ''}国公立のデータには試験日だけが入っています。出願期間・合格発表・入学手続は募集要項で確認してください。</p>` : ''}
     <p class="muted small">必ず大学の募集要項で最終確認してください。</p>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">閉じる</button></div>`);
 }
@@ -1011,10 +1136,10 @@ function gridView() {
     ${jumpBar()}<div class="calwrap"><table class="grid"><thead><tr><th class="nm">番号・氏名</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function exportRows(cls) {
-  const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '大学', '学部', '学科', '方式', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送出願締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新']];
+  const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '区分', '大学', '学部', '学科', '方式・日程', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送出願締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新', '備考']];
   Object.values(S.students).filter(s => !cls || +s.hrno[1] === cls).sort((a, b) => a.hrno.localeCompare(b.hrno)).forEach(s => {
     const c = clsNo(s.hrno);
-    (s.entries || []).forEach(e => { const v = e.ev; rows.push([c.cls, c.no, s.hrno, s.name || '', s.uid ? '登録済み' : '未登録', e.u, e.f, e.d, [e.m, e.rn].filter(Boolean).join('・'), e.kyo ? '○' : '', e.shz ? '○' : '', entryExams(e).map(fmt).join(' '), fmt(v.web), fmt(v.mail), v.ex2s ? fmt(v.ex2s) + (v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : '') : '', v.p1 ? fmt(v.p1) : (v.p1x ? '未定' : ''), fmt(v.p2), fmt(v.pr), e.chg ? '要確認' : (e.gone ? 'データなし' : '')]); });
+    (s.entries || []).forEach(e => { const v = e.ev; rows.push([c.cls, c.no, s.hrno, s.name || '', s.uid ? '登録済み' : '未登録', isKoku(e) ? '国公立' : '私立', e.u, e.f, e.d, [e.m, e.rn].filter(Boolean).join('・'), e.kyo ? '○' : '', e.shz ? '○' : '', isKoku(e) ? (kokuNoIndiv(e) ? '個別試験なし' : entryExams(e).map(fmt).join(' ')) : entryExams(e).map(fmt).join(' '), fmt(v.web), fmt(v.mail), v.ex2s ? fmt(v.ex2s) + (v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : '') : '', v.p1 ? fmt(v.p1) : (v.p1x ? '未定' : ''), fmt(v.p2), fmt(v.pr), e.chg ? '要確認' : (e.gone ? 'データなし' : ''), e.note || '']); });
   });
   return rows;
 }
@@ -1048,15 +1173,19 @@ async function loadXLSX() {
 
 // ===== 管理画面 =====
 function adminView() {
-  const m = S.meta;
+  const ms = S.metas || {};
   const pi = S.pendingImport;
+  const st = k => { const m = ms[k]; return m ? `${esc(m.fileName)}（${(m.importedAt || '').slice(0, 10)} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'; };
+  const piMsg = pi ? (pi.kind === 'koku'
+    ? `国公立 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校、個別試験なし ${pi.conv.stats.noIndiv}件、連続した試験日 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件、(W)付き ${pi.conv.stats.wMark}件`
+    : `私立 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校（推薦・総合型など ${pi.conv.stats.excluded}件を除外）、日程未掲載 ${pi.conv.stats.noDate}件、試験日が複数 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件`) : '';
   const sch = S.schedule.map((it, i) => `<tr><td><input type="text" class="sc-l" value="${esc(it.label)}"></td><td><input type="date" class="sc-s" value="${it.start}"></td><td><input type="date" class="sc-e" value="${it.end || it.start}"></td><td style="text-align:center"><input type="checkbox" class="sc-w" ${it.warn ? 'checked' : ''}></td><td><button class="btn sm warn" data-act="scdel" data-i="${i}">削除</button></td></tr>`).join('');
   return `<div class="card"><h2>ベネッセのExcelの取り込み</h2>
-    <p class="muted">今のデータ：${m ? `${esc(m.fileName)}（${(m.importedAt || '').slice(0, 10)} 取込、${m.stats ? m.stats.kept : '?'}件・${m.stats ? m.stats.univCount : '?'}校）` : 'まだありません'}</p>
-    <p class="muted small">「2027-shikenbibetu-shiritu.xlsx」のような、シート「〜_私立全データ」が入ったファイルを選びます。読み込みには数十秒かかります。PCで行ってください。</p>
+    <p class="muted">私立：${st('shi')}<br>国公立：${st('koku')}</p>
+    <p class="muted small">私立は「2027-shikenbibetu-shiritu.xlsx」（シート「〜_私立全データ」）、国公立は「2027chihou_koku_〜.xlsx」（シート「全国」）を選びます。どちらのファイルかは自動で見分け、選んだ方だけを置き換えます。私立は読み込みに数十秒かかるので、PCで行ってください。</p>
     <input type="file" id="xl" accept=".xlsx"> <button class="btn" data-act="xlread">読み込む</button>
-    <div id="imp-status">${pi ? `<div class="okmsg">読み込み完了：${esc(pi.fileName)}<br>対象 ${pi.conv.stats.kept}件・${pi.conv.stats.univCount}校（推薦・総合型など ${pi.conv.stats.excluded}件を除外）、日程未掲載 ${pi.conv.stats.noDate}件、試験日が複数 ${pi.conv.stats.multiDate}件、静岡会場あり ${pi.conv.stats.shizuoka}件</div>
-      <button class="btn" data-act="xlsave">この内容で保存する（登録済みの入試の日程も更新）</button>` : ''}</div>
+    <div id="imp-status">${pi ? `<div class="okmsg">読み込み完了：${esc(pi.fileName)}<br>${piMsg}</div>
+      <button class="btn" data-act="xlsave">${KIND_NAME[pi.kind]}のデータをこの内容で保存する（登録済みの入試の日程も更新）</button>` : ''}</div>
     <div class="progress" id="imp-prog" hidden><div></div></div><div id="imp-msg" class="muted small"></div></div>
     <div class="card"><h2>主なスケジュール</h2><p class="muted small">カレンダーの一番上に出ます。「警告」に印を付けた日に試験を入れると、重なりとして赤枠で表示します。</p>
     <div class="tblwrap"><table class="tbl"><thead><tr><th>項目</th><th>開始</th><th>終了</th><th>警告</th><th></th></tr></thead><tbody id="sc-body">${sch}</tbody></table></div>
@@ -1070,32 +1199,34 @@ async function readExcel() {
     const buf = await f.arrayBuffer();
     await new Promise(r => setTimeout(r, 30));
     const names = X.read(buf, { type: 'array', bookSheets: true }).SheetNames;
-    const sn = names.find(n => /私立全データ/.test(n));
-    if (!sn) throw new Error('シート「〜_私立全データ」が見つかりません。');
-    const wb = X.read(buf, { type: 'array', sheets: [sn], dense: true });
-    const rows = X.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '', raw: false, blankrows: true });
-    const conv = window.JukenConvert.convertExamRows(rows);
-    S.pendingImport = { conv, fileName: f.name };
+    const det = window.JukenConvert.detectKind(names);
+    if (!det) throw new Error('私立（シート「〜_私立全データ」）か国公立（シート「全国」）のファイルを選んでください。');
+    const wb = X.read(buf, { type: 'array', sheets: [det.sheet], dense: true });
+    const rows = X.utils.sheet_to_json(wb.Sheets[det.sheet], { header: 1, defval: '', raw: false, blankrows: true });
+    const conv = det.kind === 'koku' ? window.JukenConvert.convertKokuRows(rows) : window.JukenConvert.convertExamRows(rows);
+    S.pendingImport = { kind: det.kind, conv, fileName: f.name };
     render();
   } catch (e) { msg.textContent = ''; toast(errText(e)); const st = $('#imp-status'); if (st) st.innerHTML = `<div class="err">${esc(errText(e))}</div>`; }
 }
 async function saveImport() {
   const pi = S.pendingImport; if (!pi) return;
-  if (!confirm('入試データを置き換え、登録済みの入試の日程も新しいデータに合わせて更新します。よろしいですか？')) return;
+  const kind = pi.kind;
+  if (!confirm(`${KIND_NAME[kind]}の入試データを置き換え、登録済みの${KIND_NAME[kind]}の入試の日程も新しいデータに合わせて更新します。（${kind === 'koku' ? '私立' : '国公立'}のデータはそのまま残ります）よろしいですか？`)) return;
   const prog = $('#imp-prog'), bar = prog.firstElementChild, msg = $('#imp-msg'); prog.hidden = false;
   try {
     const univs = Object.values(pi.conv.univs);
     const newCodes = new Set(univs.map(u => u.uc));
-    const old = (S.index || []).map(r => r[0]).filter(c => !newCodes.has(c));
+    // 同じ区分（私立／国公立）で、新しいファイルからなくなった大学だけを消す
+    const old = (S.index || []).filter(r => r[7] === kind).map(r => r[0]).filter(c => !newCodes.has(c));
     const ops = [...univs.map(u => ['set', u]), ...old.map(c => ['del', c])];
     const N = 40;
     for (let i = 0; i < ops.length; i += N) {
       const b = writeBatch(db);
-      ops.slice(i, i + N).forEach(([op, x]) => op === 'set' ? b.set(doc(db, 'masterUniv', x.uc), { uc: x.uc, u: x.u, pref: x.pref, recs: JSON.stringify(x.recs), updatedAt: serverTimestamp() }) : b.delete(doc(db, 'masterUniv', x)));
+      ops.slice(i, i + N).forEach(([op, x]) => op === 'set' ? b.set(doc(db, 'masterUniv', x.uc), { uc: x.uc, u: x.u, pref: x.pref, kind, recs: JSON.stringify(x.recs), updatedAt: serverTimestamp() }) : b.delete(doc(db, 'masterUniv', x)));
       await b.commit();
       bar.style.width = Math.round(80 * Math.min(1, (i + N) / ops.length)) + '%'; msg.textContent = `大学データを保存中… ${Math.min(i + N, ops.length)} / ${ops.length}`;
     }
-    await setDoc(doc(db, 'master', 'meta'), { index: JSON.stringify(pi.conv.index), stats: pi.conv.stats, fileName: pi.fileName, importedAt: new Date().toISOString(), updatedAt: serverTimestamp() });
+    await setDoc(doc(db, 'master', META_ID[kind]), { kind, index: JSON.stringify(pi.conv.index), stats: pi.conv.stats, fileName: pi.fileName, importedAt: new Date().toISOString(), updatedAt: serverTimestamp() });
     // 登録済みの入試を新しいデータに合わせる
     msg.textContent = '登録済みの入試を更新中…';
     const map = new Map(); univs.forEach(u => u.recs.forEach(r => map.set(r[0], { u, r })));
@@ -1103,10 +1234,12 @@ async function saveImport() {
     Object.values(S.students).forEach(s => {
       let mod = false;
       const es = (s.entries || []).map(e => {
+        if ((e.kind || 'shi') !== kind) return e; // 別の区分の入試は触らない
         const hit = map.get(e.k);
         if (!hit) { if (!e.gone) { mod = true; gone++; return { ...e, gone: true }; } return e; }
         const ne = { ...e }; if (ne.gone) { delete ne.gone; mod = true; }
         const ev = snapshotFromRec(hit.r);
+        if (kind === 'koku' && (hit.r[20] || '') !== (e.note || '')) { ne.note = hit.r[20] || ''; mod = true; }
         if (JSON.stringify(ev) !== JSON.stringify(e.ev)) {
           ne.ev = ev; ne.chg = true; mod = true; changed++;
           if (ev.ex.length <= 1) ne.sel = []; else ne.sel = (e.sel || []).filter(d => ev.ex.includes(d));
@@ -1209,6 +1342,7 @@ document.addEventListener('change', ev => {
   if (k === 'showPast') { S.showPast = c.checked; render(); }
   else if (k === 'qArea') { S.qArea = c.value; renderAddResults(); }
   else if (k === 'qMode') { S.qMode = c.value; renderAddResults(); }
+  else if (k === 'qKind') { S.qKind = c.value; const m = document.querySelector('[data-chg=qMode]'); if (m) m.hidden = S.qKind === 'koku'; renderAddResults(); }
   else if (k === 'qShz') { S.qShz = c.checked; renderAddResults(); }
   else if (k === 'cls') { S.cls = +c.value; S.target = null; S.month = null; S.selDay = null; render(); }
   else if (k === 'target') { S.target = c.value; S.month = null; S.selDay = null; render(); }
