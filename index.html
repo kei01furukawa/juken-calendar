@@ -479,9 +479,14 @@ const mdToISO = md => { if (!md) return ''; const m = +md.slice(0, 2); return `$
 const inRange = s => s && s >= CONFIG.start && s <= CONFIG.end;
 const clsNo = h => ({ cls: +h[1], no: +h.slice(2) });
 const hrnoOf = (c, n) => `3${c}${String(n).padStart(2, '0')}`;
-const MARKS = { '出': 'mk-web', '郵': 'mk-mail', '試': 'mk-ex', '試2': 'mk-ex2', '合': 'mk-p', '合2': 'mk-p2', '入': 'mk-pr' };
-const MARK_NAMES = { '出': 'WEB出願締切', '郵': '郵送出願締切', '試': '試験日', '試2': '2次試験', '合': '合格発表', '合2': '2次の合格発表', '入': '入学手続締切' };
+const MARKS = { '出': 'mk-web', '試': 'mk-ex', '試2': 'mk-ex2', '合': 'mk-p', '合2': 'mk-p2', '入': 'mk-pr' };
+const MARK_NAMES = { '出': '出願締切', '試': '試験日', '試2': '2次試験', '合': '合格発表', '合2': '2次の合格発表', '入': '入学手続締切' };
 const mk = t => `<span class="mk ${MARKS[t]}">${t}</span>`;
+// 出願締切：WEB締切。WEBがなければ郵送（紙の願書）の締切。両方あって日が違うときは早い方
+const appDate = v => [v.web, v.mail].filter(Boolean).sort()[0] || '';
+const appDetail = (v, short) => v.web && v.mail && v.web !== v.mail ? (short ? `紙の願書は${fmt(v.mail)}` : `WEB ${fmt(v.web)}、紙の願書（郵送）${fmt(v.mail)}`) : (v.mail && !v.web ? (short ? '紙の願書' : '紙の願書（郵送）の締切日です。WEB出願の締切はデータにありません') : '');
+const DOC_NOTE = '調査書などの書類は「締切日必着」の大学もあります。書類を郵送する期限は、必ず募集要項で確認してください。';
+const appSpan = v => { const d = appDate(v); if (!d) return ''; const x = appDetail(v, true); return `<span>${mk('出')} ${fmt(d)}${x ? `<span class="muted small">（${x}）</span>` : ''}</span>`; };
 const AREAS = {
   '北海道・東北': ['北海道', '青森', '岩手', '宮城', '秋田', '山形', '福島'],
   '関東': ['茨城', '栃木', '群馬', '埼玉', '千葉', '東京', '神奈川'],
@@ -540,8 +545,7 @@ const kokuNoIndiv = e => isKoku(e) && (e.note || '').includes('個別試験な�
 function kokuExamText(ex) { if (!ex.length) return ''; return ex.length > 1 ? `${fmt(ex[0])}〜${fmt(ex[ex.length - 1])}` : fmt(ex[0]); }
 function entryEvents(e) {
   const v = e.ev, o = [];
-  if (v.web) o.push({ date: v.web, t: '出' });
-  if (v.mail) o.push({ date: v.mail, t: '郵' });
+  if (appDate(v)) o.push({ date: appDate(v), t: '出' });
   entryExams(e).forEach(d => o.push({ date: d, t: '試' }));
   if (v.ex2s) rangeDays(v.ex2s, v.ex2e && v.ex2e >= v.ex2s ? v.ex2e : v.ex2s).forEach(d => o.push({ date: d, t: '試2' }));
   if (v.p1) o.push({ date: v.p1, t: '合' });
@@ -812,7 +816,7 @@ function scrollToFocus(cw) {
   if (th) cw.scrollLeft = Math.max(0, th.offsetLeft - (lab ? lab.offsetWidth : 0));
 }
 
-const legendHTML = () => `<div class="legend">${Object.keys(MARKS).map(t => `<span>${mk(t)} ${MARK_NAMES[t]}</span>`).join('')}<span><span class="mk" style="outline:2px solid #e02424">試</span> 試験日の重なり</span></div>`;
+const legendHTML = () => `<div class="legend">${Object.keys(MARKS).map(t => `<span>${mk(t)} ${MARK_NAMES[t]}</span>`).join('')}<span><span class="mk" style="outline:2px solid #e02424">試</span> 試験日の重なり</span><span>※書類の郵送期限は募集要項で確認</span></div>`;
 
 // --- カレンダー ---
 const CAL_MONTHS = ['2026-12', '2027-01', '2027-02', '2027-03'];
@@ -871,7 +875,7 @@ function monthView(es, conf) {
   const [y, m] = S.month.split('-').map(Number);
   const nDays = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay();
   const by = {}; es.forEach(e => entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push({ ...x, e })));
-  const ORDER = ['試', '試2', '出', '郵', '合', '合2', '入'];
+  const ORDER = ['試', '試2', '出', '合', '合2', '入'];
   const ds = Array.from({ length: nDays }, (_, i) => `${S.month}-${String(i + 1).padStart(2, '0')}`);
   if (!S.selDay || S.selDay.slice(0, 7) !== S.month) S.selDay = ds.find(d => d >= today && by[d]) || (ds.includes(today) ? today : (ds.find(d => by[d]) || ds[0]));
   const cells = [];
@@ -913,7 +917,7 @@ function examDatesForSort(e) {
 }
 function colDates(e, c) {
   const v = e.ev;
-  if (c === 'app') return [v.web, v.mail].filter(Boolean).sort();
+  if (c === 'app') return [appDate(v)].filter(Boolean);
   if (c === 'exam') return examDatesForSort(e);
   if (c === 'res') return [v.p1, v.p2].filter(Boolean).sort();
   return [v.pr].filter(Boolean);
@@ -929,7 +933,8 @@ function dcell(d, today, extra = '') { return `<div class="${d < today ? 'past' 
 const naCell = t => `<div class="na">${t}</div>`;
 function listCells(e, today, conf) {
   const v = e.ev, k = isKoku(e);
-  const app = k ? naCell('要項<span class="lg">で確認</span>') : (v.web || v.mail ? (v.web ? dcell(v.web, today) : '') + (v.mail ? `<div class="${v.mail < today ? 'past' : ''}"><span class="pre">郵</span>${fmtS(v.mail)}</div>` : '') : naCell(hasNoDate(e) ? '未掲載' : '－'));
+  const ad = appDate(v);
+  const app = k ? naCell('要項<span class="lg">で確認</span>') : (ad ? dcell(ad, today) + (v.mail && !v.web ? '<div class="na">紙の願書</div>' : '') : naCell(hasNoDate(e) ? '未掲載' : '－'));
   let exam = '';
   const ex = entryExams(e);
   if (needsDatePick(e)) exam = `<button class="btn sm sub pickbtn" data-act="redate" data-k="${esc(e.k)}">日を選ぶ</button><div class="na">${(v.ex || []).map(d => fmtS(d)).join('・')}</div>`;
@@ -967,6 +972,7 @@ function listView(t) {
     <table class="ltbl"><colgroup><col class="c-u"><col><col><col><col></colgroup>
     <thead><tr>${th('ord', '入試')}${LCOLS.map(([c, n]) => th(c, n)).join('')}</tr></thead><tbody>${rows}</tbody></table>
     <p class="muted small">灰色は過ぎた日付です。「入試」を押すとカレンダーと同じ並び順に戻ります。名前を押すと詳細が出ます。国公立の出願・合格発表・手続は、データにないため募集要項で確認してください。</p>
+    <p class="muted small">出願締切はWEB出願の締切日です（WEBがない入試は紙の願書の締切日）。${DOC_NOTE}</p>
     ${sch ? `<p class="muted small">主なスケジュール：${sch}</p>` : ''}`;
 }
 
@@ -1014,7 +1020,7 @@ function univDetailHTML() {
     const sub = [r[2], r[4]].filter(Boolean).join('・');
     rows += `<tr><td>${esc(r[2] || '－')}${r[5] ? '<span class="badge b-kyo">共</span>' : ''}${r[16] ? '<span class="badge b-shz">静</span>' : ''}</td>
       <td>${esc(r[3] || '－')}${r[4] ? '<br><span class="muted small">' + esc(r[4]) + '</span>' : ''}</td>
-      <td>${r[6] ? 'WEB ' + fmt(mdToISO(r[6])) : ''}${r[7] ? '<br>郵送 ' + fmt(mdToISO(r[7])) : ''}${!r[6] && !r[7] ? '<span class="muted">未掲載</span>' : ''}</td>
+      <td>${r[6] || r[7] ? fmt(appDate({ web: mdToISO(r[6]), mail: mdToISO(r[7]) })) : '<span class="muted">未掲載</span>'}${r[7] && !r[6] ? '<br><span class="muted small">紙の願書</span>' : ''}</td>
       <td>${ex.length ? ex.map(fmt).join('<br>') : (r[5] ? '<span class="muted">共テのみ</span>' : '<span class="muted">未掲載</span>')}${r[10] ? '<br>2次 ' + fmt(mdToISO(r[10])) : ''}</td>
       <td>${r[12] ? fmt(mdToISO(r[12])) : (r[13] ? '－' : '')}${r[14] ? '<br>2次 ' + fmt(mdToISO(r[14])) : ''}</td>
       ${CONFIG.showHensa ? `<td>${esc(r[18])}</td>` : ''}
@@ -1059,8 +1065,8 @@ function pickModal(k) {
   else pick = `<p class="muted">${e.kyo ? '共通テストの成績で判定する方式です（個別試験なし）。' : '試験日はまだ掲載されていません（データ更新後に表示されます）。'}</p>`;
   const v = e.ev;
   openModal(`<h2>${entryLabel(e, { noPick: true })}</h2>${pick}
-    <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定・非公表</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
-    ${isKoku(e) ? '' : '<p class="muted small">WEB出願のあとに書類の郵送が必要な場合があります。必ず募集要項で確認してください。</p>'}
+    <div class="kv">${appSpan(v)}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定・非公表</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
+    ${isKoku(e) ? '' : `<p class="muted small">${DOC_NOTE}</p>`}
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sub" data-act="close">やめる</button><button class="btn" data-act="addok" data-k="${esc(k)}">登録する</button></div>`);
 }
 async function addEntry(k) {
@@ -1089,10 +1095,10 @@ function entriesView(t) {
   if (!t) return '';
   const es = sortEntries(t.entries || []);
   if (!es.length) return `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
-  return `<div class="muted" style="margin-bottom:8px">${es.length}件</div>` + es.map(e => {
+  return `<div class="muted" style="margin-bottom:8px">${es.length}件</div><p class="muted small" style="margin:-4px 0 8px">出願締切はWEB出願の締切日です。${DOC_NOTE}</p>` + es.map(e => {
     const v = e.ev; const ex = entryExams(e);
     return `<div class="entry"><div class="t">${entryLabel(e)}</div>
-      <div class="kv">${v.web ? `<span>${mk('出')} ${fmt(v.web)}</span>` : ''}${v.mail ? `<span>${mk('郵')} ${fmt(v.mail)}</span>` : ''}${ex.map(d => `<span>${mk('試')} ${fmt(d)}</span>`).join('')}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
+      <div class="kv">${appSpan(v)}${ex.map(d => `<span>${mk('試')} ${fmt(d)}</span>`).join('')}${v.ex2s ? `<span>${mk('試2')} ${fmt(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : ''}</span>` : ''}${v.p1 ? `<span>${mk('合')} ${fmt(v.p1)}</span>` : (v.p1x ? `<span>${mk('合')} 未定</span>` : '')}${v.p2 ? `<span>${mk('合2')} ${fmt(v.p2)}</span>` : ''}${v.pr ? `<span>${mk('入')} ${fmt(v.pr)}</span>` : ''}</div>
       ${e.chg ? '<div class="muted small" style="color:#c2410c">ベネッセのデータ更新で日程が変わりました。内容を確認してください。</div>' : ''}
       ${e.gone ? '<div class="muted small">最新のデータにこの入試が見つかりません。募集要項で確認してください。</div>' : ''}
       ${isKoku(e) ? `<div class="muted small">${e.note ? '備考：' + esc(e.note) + '。' : ''}出願期間・合格発表・入学手続は募集要項で確認してください。</div>` : ''}
@@ -1115,7 +1121,7 @@ function firstDateText(e) {
   const ex = entryExams(e);
   if (ex.length) return '試験 ' + (isKoku(e) ? kokuExamText(ex) : ex.map(fmt).join('・'));
   if (needsDatePick(e)) return '試験日を選んでいません';
-  return e.ev.web ? '出願締切 ' + fmt(e.ev.web) : (e.kyo ? '共テ利用' : '日程未掲載');
+  return appDate(e.ev) ? '出願締切 ' + fmt(appDate(e.ev)) : (e.kyo ? '共テ利用' : '日程未掲載');
 }
 function roRow(e) {
   return `<div class="rorow" data-k="${esc(e.k)}"><div class="grow small">${entryLabel(e, { noPick: true })}<div class="muted">${esc(firstDateText(e))}</div></div>
@@ -1166,7 +1172,9 @@ function detailModal(k) {
   const evs = entryEvents(e).sort((a, b) => a.date.localeCompare(b.date));
   openModal(`<h2>${entryLabel(e)}</h2>
     <table class="tbl">${evs.map(x => `<tr><td>${mk(x.t)} ${MARK_NAMES[x.t]}</td><td>${fmt(x.date)}${inRange(x.date) ? '' : ' <span class="muted small">（表示期間外）</span>'}</td></tr>`).join('') || '<tr><td class="muted">日程は未掲載です。</td></tr>'}</table>
+    ${appDetail(e.ev) ? `<p class="small">出願締切の内訳：${appDetail(e.ev)}</p>` : ''}
     ${e.ev.p1x ? '<p class="muted small">合格発表日は未定・非公表です。</p>' : ''}
+    ${isKoku(e) ? '' : `<p class="small">${DOC_NOTE}</p>`}
     ${isKoku(e) ? `<p class="small">${e.note ? '備考：' + esc(e.note) + '<br>' : ''}国公立のデータには試験日だけが入っています。出願期間・合格発表・入学手続は募集要項で確認してください。</p>` : ''}
     <p class="muted small">必ず大学の募集要項で最終確認してください。</p>
     <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-act="close">閉じる</button></div>`);
@@ -1262,7 +1270,7 @@ function dateView() {
   const d = S.dateSel || (inRange(todayISO()) ? todayISO() : CONFIG.start);
   S.dateSel = d;
   const evs = allEventsOn(d);
-  const order = ['試', '試2', '出', '郵', '合', '合2', '入'];
+  const order = ['試', '試2', '出', '合', '合2', '入'];
   const cnt = order.map(t => [t, evs.filter(x => x.t === t).length]).filter(x => x[1]);
   evs.sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t) || a.s.hrno.localeCompare(b.s.hrno));
   const sch = S.schedule.filter(it => d >= it.start && d <= (it.end || it.start)).map(it => `<span class="pill">${esc(it.label)}</span>`).join('');
@@ -1288,7 +1296,7 @@ function gridView() {
     ${jumpBar()}<div class="calwrap"><table class="grid"><thead><tr><th class="nm">番号・氏名</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function exportRows(cls) {
-  const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '区分', '大学', '学部', '学科', '方式・日程', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送出願締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新', '備考']];
+  const rows = [['組', '番号', 'HRNO', '氏名', '登録状態', '区分', '大学', '学部', '学科', '方式・日程', '共テ利用', '静岡会場', '受ける試験日', 'WEB出願締切', '郵送（紙の願書）締切', '2次試験', '合格発表', '2次合格発表', '手続締切', '日程更新', '備考']];
   Object.values(S.students).filter(s => !cls || +s.hrno[1] === cls).sort((a, b) => a.hrno.localeCompare(b.hrno)).forEach(s => {
     const c = clsNo(s.hrno);
     (s.entries || []).forEach(e => { const v = e.ev; rows.push([c.cls, c.no, s.hrno, s.name || '', s.uid ? '登録済み' : '未登録', isKoku(e) ? '国公立' : '私立', e.u, e.f, e.d, [e.m, e.rn].filter(Boolean).join('・'), e.kyo ? '○' : '', e.shz ? '○' : '', isKoku(e) ? (kokuNoIndiv(e) ? '個別試験なし' : entryExams(e).map(fmt).join(' ')) : entryExams(e).map(fmt).join(' '), fmt(v.web), fmt(v.mail), v.ex2s ? fmt(v.ex2s) + (v.ex2e && v.ex2e !== v.ex2s ? '〜' + fmt(v.ex2e) : '') : '', v.p1 ? fmt(v.p1) : (v.p1x ? '未定' : ''), fmt(v.p2), fmt(v.pr), e.chg ? '要確認' : (e.gone ? 'データなし' : ''), e.note || '']); });
@@ -1442,7 +1450,7 @@ function printCalendar(paper) {
   const pages = []; for (let i = 0; i < Math.max(1, es.length); i += 8) pages.push(es.slice(i, i + 8));
   const conf = conflictDays(es);
   const head = `<div class="pl">${Object.keys(MARKS).map(k => `${mk(k)} ${MARK_NAMES[k]}`).join('　')}</div>`;
-  const html = pages.map((pg, pi) => `<div class="ppage"><div class="phead"><div><div class="pt">受験カレンダー　${esc(t.hrno)}　${esc(t.name || '')}</div>${head}</div><div class="pl">印刷日 ${fmt(todayISO())}${pages.length > 1 ? `　${pi + 1} / ${pages.length}` : ''}<br>必ず大学の募集要項で最終確認すること</div></div>` +
+  const html = pages.map((pg, pi) => `<div class="ppage"><div class="phead"><div><div class="pt">受験カレンダー　${esc(t.hrno)}　${esc(t.name || '')}</div>${head}</div><div class="pl">印刷日 ${fmt(todayISO())}${pages.length > 1 ? `　${pi + 1} / ${pages.length}` : ''}<br>必ず大学の募集要項で最終確認すること（書類の郵送期限も）</div></div>` +
     months.map(([y, m]) => {
       const n = new Date(y, m, 0).getDate();
       const ds = Array.from({ length: 31 }, (_, i) => i < n ? `${y}-${String(m).padStart(2, '0')}-${String(i + 1).padStart(2, '0')}` : null);
