@@ -108,10 +108,24 @@ table.cal .sch{font-size:11px;font-weight:600;white-space:normal;line-height:1.1
 .mdetail{margin-top:8px}
 .sch0{background:#cdeef7}.sch1{background:#e8f3b8}.sch2{background:#cfe0ff}.sch3{background:#e1d7ff}.sch4{background:#ffe0c2}.sch5{background:#d9f2df}
 /* リスト */
-.daygrp{border-top:1px solid var(--line);padding:8px 2px}
-.daygrp .d{font-weight:700;width:96px;flex:none}
-.daygrp.past{opacity:.55}
-.daygrp.today .d{color:var(--pri)}
+.ltbl{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;margin:8px 0;font-size:14px}
+.ltbl col.c-u{width:36%}
+.ltbl th{background:#f7f9fc;border-bottom:1px solid var(--line);padding:0;font-size:13px;position:sticky;top:0;z-index:1}
+.ltbl th:first-child{border-top-left-radius:10px}.ltbl th:last-child{border-top-right-radius:10px}
+.ltbl th button{display:block;width:100%;border:0;background:none;padding:9px 4px;cursor:pointer;color:var(--pri);font-weight:600;text-decoration:underline dotted;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
+.ltbl th.on{background:#dde8f8}.ltbl th.on button{text-decoration:none}
+.ltbl .arw{font-size:10px;margin-left:2px}
+.ltbl td{border-bottom:1px solid #eef1f5;padding:7px 4px;text-align:center;vertical-align:top;line-height:1.4}
+.ltbl tr:last-child td{border-bottom:0}
+.ltbl td.on{background:#f3f7fd}
+.ltbl td.u{text-align:left;cursor:pointer;padding-left:10px}
+.ltbl td.u .small{margin-top:2px}
+.ltbl .past{color:#9aa3af}
+.ltbl .na{color:#9aa3af;font-size:12px}
+.ltbl .cf{color:var(--danger);font-weight:700}
+.ltbl .pre{font-size:11px;margin-right:2px;color:var(--muted)}
+.ltbl .wd{font-size:11px}
+.ltbl .pickbtn{padding:3px 6px;font-size:12px}
 .evline{display:flex;gap:8px;align-items:flex-start;margin:2px 0}
 /* 表 */
 table.tbl{border-collapse:collapse;width:100%;font-size:13px;background:#fff}
@@ -137,6 +151,14 @@ table.grid tr.unreg .nm{color:#9aa3ae}
 /* モーダル・トースト */
 #modal{position:fixed;inset:0;background:rgba(20,30,45,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:12px}
 #modal[hidden]{display:none}
+.rolist{border:1px solid #e3e7ee;border-radius:8px;max-height:55vh;overflow:auto;margin:8px 0}
+.rorow{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid #eef1f5;background:#fff;transition:background .4s}
+.rorow:last-child{border-bottom:none}
+.rorow.moved{background:#fff4c2}
+.robtn{display:flex;gap:6px;flex:none}
+.robtn button{width:42px;height:36px;border:1px solid #c9d2df;border-radius:8px;background:#f7f9fc;font-size:15px;cursor:pointer;color:#1f3b63;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.robtn button:disabled{opacity:.25;cursor:default}
+.ordernote{margin:-2px 0 6px}
 #modal .mbox{background:#fff;border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;z-index:60;pointer-events:none}
 #toast.on{opacity:.95}
@@ -151,7 +173,12 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .mday{min-height:58px}
   .legend{font-size:11px;gap:4px 8px;margin:4px 0 6px}
   .legend .mk{font-size:10px}
-  .daygrp .d{width:72px}
+  .ltbl{font-size:12px}
+  .ltbl col.c-u{width:34%}
+  .ltbl th{font-size:11.5px}.ltbl th button{padding:8px 1px;letter-spacing:-.03em}
+  .ltbl td{padding:6px 2px}.ltbl td.u{padding-left:6px;font-size:11.5px}
+  .ltbl .wd,.ltbl .lg{display:none}
+  .ltbl .badge{font-size:10px;padding:0 3px;margin-left:2px}
 }
 /* 印刷：用紙（A3・B4・A4の横）は印刷前の確認画面で選ぶ。@page の大きさはJSで入れる */
 @page{margin:8mm}
@@ -490,7 +517,7 @@ const S = {
   tab: null, sub: 'cal', target: null, cls: 1,
   q: '', qArea: '', qShz: false, qMode: 'all', selUniv: null,
   dateSel: null, gridAll: false, pendingImport: null,
-  calMode: window.innerWidth < 700 ? 'month' : 'wide', month: null, selDay: null,
+  calMode: 'wide', month: null, selDay: null,
 };
 
 // ===== データ =====
@@ -540,7 +567,13 @@ function entryLabel(e, opt = {}) {
   return esc(main) + b;
 }
 function sortKey(e) { const ex = entryExams(e); return ex[0] || e.ev.web || e.ev.p1 || '9999'; }
-const sortEntries = es => [...es].sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+const byDate = (a, b) => sortKey(a).localeCompare(sortKey(b));
+// 並べ替えた順（o）があればその順。並べ替えのあとに追加した入試は、その下に試験日の順で続ける
+const hasCustomOrder = es => (es || []).some(e => typeof e.o === 'number');
+function sortEntries(es) {
+  const set = es.filter(e => typeof e.o === 'number').sort((a, b) => a.o - b.o);
+  return [...set, ...es.filter(e => typeof e.o !== 'number').sort(byDate)];
+}
 function warnDays() { const s = new Set(); S.schedule.filter(i => i.warn).forEach(i => rangeDays(i.start, i.end || i.start).forEach(d => s.add(d))); return s; }
 // 同じ日に試験が2つ以上ある日。主なスケジュール（共テ・国公立前期など）と重なる日は、私立の試験だけを警告する
 function conflictDays(entries) {
@@ -618,7 +651,7 @@ async function startApp() {
       S.unsubs.push(un);
     });
     if (!ok) { clearSubs(); S.pendingMsg = 'このログインは使えなくなっています（登録がリセットされた可能性があります）。「はじめて使う」からもう一度登録してください。'; await signOut(auth); return; }
-    S.tab = S.tab && ['cal', 'list', 'add', 'entries', 'set'].includes(S.tab) ? S.tab : (window.innerWidth < 700 ? 'list' : 'cal');
+    S.tab = S.tab && ['cal', 'list', 'add', 'entries', 'set'].includes(S.tab) ? S.tab : 'cal';
   } else {
     S.hrno = null;
     S.tab = S.tab && ['stu', 'date', 'grid', 'out', 'admin', 'set'].includes(S.tab) ? S.tab : 'stu';
@@ -792,8 +825,10 @@ function calView(t) {
   const conf = conflictDays(es);
   const confDays = [...conf].filter(d => es.some(e => entryEvents(e).some(x => x.date === d && (x.t === '試' || x.t === '試2'))));
   const empty = es.length ? '' : `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
-  return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<button class="btn sm sub" data-act="print">印刷</button></div>
-    ${legendHTML()}
+  const wide = S.calMode === 'wide';
+  const orderNote = wide && es.length > 1 ? `<div class="muted small ordernote">並び順：${hasCustomOrder(es) ? '並べ替えた順（あとから追加した入試は下に入ります）' : '試験日の早い順'}</div>` : '';
+  return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<div class="row">${wide && es.length > 1 ? '<button class="btn sm sub" data-act="reorder">並べ替え</button>' : ''}<button class="btn sm sub" data-act="print">印刷</button></div></div>
+    ${legendHTML()}${orderNote}
     ${confDays.length ? `<div class="err">試験日が重なっている日があります（赤枠）：${confDays.map(fmt).join('、')}</div>` : ''}
     ${S.calMode === 'month' ? monthView(es, conf) : wideView(es, conf)}`;
 }
@@ -865,25 +900,74 @@ function monthView(es, conf) {
     <p class="muted small">日付を押すと、その日の予定が下に出ます。左右にスワイプしても月を切り替えられます。</p></div>`;
 }
 
-// --- 日付順 ---
+// --- 日付順（入試ごとの表。見出しを押すとその日付の早い順に並べ替える） ---
+const LCOLS = [['app', '出願締切'], ['exam', '試験日'], ['res', '合格発表'], ['pr', '手続締切']];
+function listSortCol() {
+  if (!S.listSort) { try { S.listSort = localStorage.getItem('jukenListSort') || ''; } catch (_) { } }
+  return ['ord', 'app', 'exam', 'res', 'pr'].includes(S.listSort) ? S.listSort : 'app';
+}
+function examDatesForSort(e) {
+  const v = e.ev; const ds = needsDatePick(e) ? [...(v.ex || [])] : [...entryExams(e)];
+  if (v.ex2s) ds.push(...rangeDays(v.ex2s, v.ex2e && v.ex2e >= v.ex2s ? v.ex2e : v.ex2s));
+  return ds.sort();
+}
+function colDates(e, c) {
+  const v = e.ev;
+  if (c === 'app') return [v.web, v.mail].filter(Boolean).sort();
+  if (c === 'exam') return examDatesForSort(e);
+  if (c === 'res') return [v.p1, v.p2].filter(Boolean).sort();
+  return [v.pr].filter(Boolean);
+}
+// 並べ替えのキー：これからの日付（早い順）→ 日付なし → 過ぎた日付
+function colKey(e, c, today) {
+  const ds = colDates(e, c); if (!ds.length) return '1';
+  const up = ds.find(d => d >= today);
+  return up ? '0' + up : '2' + ds[ds.length - 1];
+}
+const fmtS = d => { const x = parseISO(d); return `<span class="md">${x.getMonth() + 1}/${x.getDate()}</span><span class="wd">(${WD[x.getDay()]})</span>`; };
+function dcell(d, today, extra = '') { return `<div class="${d < today ? 'past' : ''}${extra}">${fmtS(d)}</div>`; }
+const naCell = t => `<div class="na">${t}</div>`;
+function listCells(e, today, conf) {
+  const v = e.ev, k = isKoku(e);
+  const app = k ? naCell('要項<span class="lg">で確認</span>') : (v.web || v.mail ? (v.web ? dcell(v.web, today) : '') + (v.mail ? `<div class="${v.mail < today ? 'past' : ''}"><span class="pre">郵</span>${fmtS(v.mail)}</div>` : '') : naCell(hasNoDate(e) ? '未掲載' : '－'));
+  let exam = '';
+  const ex = entryExams(e);
+  if (needsDatePick(e)) exam = `<button class="btn sm sub pickbtn" data-act="redate" data-k="${esc(e.k)}">日を選ぶ</button><div class="na">${(v.ex || []).map(d => fmtS(d)).join('・')}</div>`;
+  else if (k && ex.length > 1) { const a = parseISO(ex[0]), b = parseISO(ex[ex.length - 1]); exam = `<div class="${ex[ex.length - 1] < today ? 'past' : ''}${ex.some(d => conf.has(d)) ? ' cf' : ''}"><span class="md">${a.getMonth() + 1}/${a.getDate()}〜${a.getMonth() === b.getMonth() ? b.getDate() : (b.getMonth() + 1) + '/' + b.getDate()}</span></div>`; }
+  else exam = ex.map(d => dcell(d, today, conf.has(d) ? ' cf' : '')).join('');
+  if (v.ex2s) exam += `<div class="${(v.ex2e || v.ex2s) < today ? 'past' : ''}"><span class="pre">2次</span>${fmtS(v.ex2s)}${v.ex2e && v.ex2e !== v.ex2s ? '〜' : ''}</div>`;
+  if (!exam) exam = naCell(kokuNoIndiv(e) ? '個別試験なし' : (e.kyo ? '共テのみ' : '未掲載'));
+  if (ex.some(d => conf.has(d))) exam += '<div class="cf small">重なり</div>';
+  const res = k ? naCell('要項<span class="lg">で確認</span>') : ((v.p1 ? dcell(v.p1, today) : (v.p1x ? naCell('未定') : '')) + (v.p2 ? `<div class="${v.p2 < today ? 'past' : ''}"><span class="pre">2次</span>${fmtS(v.p2)}</div>` : '')) || naCell('未掲載');
+  const pr = k ? naCell('要項<span class="lg">で確認</span>') : (v.pr ? dcell(v.pr, today) : naCell('未掲載'));
+  return { app, exam, res, pr };
+}
 function listView(t) {
   if (!t) return '';
-  const es = t.entries || [];
-  const conf = conflictDays(es);
-  const by = {};
-  es.forEach(e => entryEvents(e).forEach(x => (by[x.date] = by[x.date] || []).push({ ...x, e })));
-  S.schedule.forEach(it => { if (!by[it.start]) by[it.start] = []; by[it.start].push({ t: 'S', it }); });
-  const today = todayISO();
-  const keys = Object.keys(by).sort();
-  if (!es.length) return `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
-  const showPast = S.showPast;
-  const html = keys.filter(d => showPast || d >= today).map(d => {
-    const items = by[d].map(x => x.t === 'S' ? `<div class="evline"><span class="pill">${esc(x.it.label)}${x.it.end && x.it.end !== x.it.start ? '（〜' + fmt(x.it.end) + '）' : ''}</span></div>`
-      : `<div class="evline">${mk(x.t)}<div>${entryLabel(x.e)}${(x.t === '試' || x.t === '試2') && conf.has(d) ? ' <b style="color:#b3261e">重なり</b>' : ''}</div></div>`).join('');
-    return `<div class="daygrp row ${d < today ? 'past' : ''} ${d === today ? 'today' : ''}" style="align-items:flex-start;flex-wrap:nowrap"><div class="d">${fmt(d)}${d === today ? '<br><span class="small">今日</span>' : ''}</div><div class="grow">${items}</div></div>`;
+  const es0 = t.entries || [];
+  if (!es0.length) return `<div class="notice">まだ入試が登録されていません。「入試を追加」から登録してください。</div>`;
+  const today = todayISO(), conf = conflictDays(es0), col = listSortCol();
+  const ord = sortEntries(es0); const idx = new Map(ord.map((e, i) => [e.k, i]));
+  const es = col === 'ord' ? ord : [...es0].sort((a, b) => colKey(a, col, today).localeCompare(colKey(b, col, today)) || idx.get(a.k) - idx.get(b.k));
+  const th = (c, name) => `<th class="${col === c ? 'on' : ''}"><button data-act="lsort" data-c="${c}" aria-pressed="${col === c}">${name}${col === c ? '<span class="arw">▲</span>' : ''}</button></th>`;
+  const rows = es.map(e => {
+    const c = listCells(e, today, conf);
+    const sub = [e.d, [e.m, e.rn].filter(Boolean).join('・')].filter(Boolean);
+    let b = '';
+    if (isKoku(e)) b += '<span class="badge b-koku">国公立</span>';
+    if (e.kyo) b += '<span class="badge b-kyo">共</span>';
+    if (e.shz) b += '<span class="badge b-shz">静</span>';
+    if (e.chg) b += '<span class="badge b-chg">日程更新</span>';
+    if (e.gone) b += '<span class="badge b-gone">データなし</span>';
+    return `<tr><td class="u" data-act="detail" data-k="${esc(e.k)}"><b>${esc(e.u)}</b> ${esc(e.f)}${b}${sub.length ? `<div class="muted small">${esc(sub[0])}${sub[1] ? '＜' + esc(sub[1]) + '＞' : ''}</div>` : ''}</td>` +
+      LCOLS.map(([k]) => `<td class="${col === k ? 'on' : ''}">${c[k]}</td>`).join('') + '</tr>';
   }).join('');
-  return `${legendHTML()}<div class="row" style="justify-content:space-between"><label class="small"><input type="checkbox" data-chg="showPast" ${showPast ? 'checked' : ''}> 過ぎた日も表示</label><button class="btn sm sub" data-act="print">印刷</button></div>
-    <div class="card" style="padding:8px 12px">${html || '<p class="muted">これから先の予定はありません。</p>'}</div>`;
+  const sch = S.schedule.map(it => `${esc(it.label)} ${fmt(it.start)}${it.end && it.end !== it.start ? '〜' + fmt(it.end) : ''}`).join('、');
+  return `<div class="row" style="justify-content:space-between"><div class="muted small">見出しを押すと、その日付の早い順に並べ替えます（過ぎた日付は下に回ります）。</div><button class="btn sm sub" data-act="print">印刷</button></div>
+    <table class="ltbl"><colgroup><col class="c-u"><col><col><col><col></colgroup>
+    <thead><tr>${th('ord', '入試')}${LCOLS.map(([c, n]) => th(c, n)).join('')}</tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted small">灰色は過ぎた日付です。「入試」を押すとカレンダーと同じ並び順に戻ります。名前を押すと詳細が出ます。国公立の出願・合格発表・手続は、データにないため募集要項で確認してください。</p>
+    ${sch ? `<p class="muted small">主なスケジュール：${sch}</p>` : ''}`;
 }
 
 // --- 入試を追加 ---
@@ -1025,6 +1109,57 @@ async function updateEntry(k, fn) {
   const t = targetDoc();
   const es = (t.entries || []).map(e => e.k === k ? fn({ ...e }) : e).filter(Boolean);
   try { await saveEntries(t, es); if (S.role === 'student') S.me.entries = es; render(); return true; } catch (err) { toast(errText(err)); return false; }
+}
+// --- 並べ替え ---
+function firstDateText(e) {
+  const ex = entryExams(e);
+  if (ex.length) return '試験 ' + (isKoku(e) ? kokuExamText(ex) : ex.map(fmt).join('・'));
+  if (needsDatePick(e)) return '試験日を選んでいません';
+  return e.ev.web ? '出願締切 ' + fmt(e.ev.web) : (e.kyo ? '共テ利用' : '日程未掲載');
+}
+function roRow(e) {
+  return `<div class="rorow" data-k="${esc(e.k)}"><div class="grow small">${entryLabel(e, { noPick: true })}<div class="muted">${esc(firstDateText(e))}</div></div>
+    <div class="robtn"><button data-act="romv" data-dir="-1" aria-label="上へ">▲</button><button data-act="romv" data-dir="1" aria-label="下へ">▼</button></div></div>`;
+}
+function roRefresh() {
+  const rows = [...document.querySelectorAll('#ro-list .rorow')];
+  rows.forEach((r, i) => { r.querySelector('[data-dir="-1"]').disabled = i === 0; r.querySelector('[data-dir="1"]').disabled = i === rows.length - 1; });
+  const n = $('#ro-note'); if (n) n.textContent = S.reorder.auto ? '今は試験日の早い順です。' : '保存すると、この順番になります。あとから追加した入試は一番下に入ります。';
+}
+function reorderModal() {
+  const t = targetDoc(); if (!t) return;
+  const es = sortEntries(t.entries || []);
+  S.reorder = { hrno: t.hrno, auto: !hasCustomOrder(es) };
+  openModal(`<h2>並べ替え</h2><p class="small">▲▼で順番を変えて「保存」を押してください。横長のカレンダー・印刷・登録一覧がこの順番になります。</p>
+    <div id="ro-list" class="rolist">${es.map(roRow).join('')}</div>
+    <p id="ro-note" class="muted small"></p>
+    <div class="row" style="justify-content:space-between;margin-top:8px"><button class="btn sm sub" data-act="rodate">試験日の順に戻す</button><div class="row"><button class="btn sub" data-act="close">やめる</button><button class="btn" data-act="rosave">保存</button></div></div>`);
+  roRefresh();
+}
+function roMove(btn) {
+  const row = btn.closest('.rorow'), list = $('#ro-list'); if (!row || !list) return;
+  const up = btn.dataset.dir === '-1';
+  const sib = up ? row.previousElementSibling : row.nextElementSibling; if (!sib) return;
+  if (up) list.insertBefore(row, sib); else list.insertBefore(sib, row);
+  list.querySelectorAll('.rorow.moved').forEach(r => r.classList.remove('moved')); row.classList.add('moved');
+  S.reorder.auto = false; roRefresh();
+  row.scrollIntoView({ block: 'nearest' });
+  const again = row.querySelector(`[data-dir="${btn.dataset.dir}"]`); if (again && !again.disabled) again.focus({ preventScroll: true });
+}
+function roByDate() {
+  const t = targetDoc(); if (!t) return;
+  $('#ro-list').innerHTML = [...(t.entries || [])].sort(byDate).map(roRow).join('');
+  S.reorder.auto = true; roRefresh();
+}
+async function saveOrder() {
+  const t = targetDoc();
+  if (!t || !S.reorder || S.reorder.hrno !== t.hrno) { closeModal(); return; }
+  const keys = [...document.querySelectorAll('#ro-list .rorow')].map(r => r.dataset.k);
+  const pos = new Map(keys.map((k, i) => [k, i]));
+  let extra = keys.length; // 並べ替えの間に別の端末で追加された入試は下に入れる
+  const es = (t.entries || []).map(e => { const n = { ...e }; if (S.reorder.auto) delete n.o; else n.o = pos.has(e.k) ? pos.get(e.k) : extra++; return n; });
+  try { await saveEntries(t, es); if (S.role === 'student') S.me.entries = es; closeModal(); toast('並び順を保存しました'); render(); }
+  catch (err) { toast(errText(err)); }
 }
 function detailModal(k) {
   const t = targetDoc(); const e = (t.entries || []).find(x => x.k === k); if (!e) return;
@@ -1348,6 +1483,11 @@ document.addEventListener('click', async ev => {
     case 'ack': await updateEntry(k, e => { delete e.chg; return e; }); break;
     case 'detail': detailModal(k); break;
     case 'print': printConfirm(); break;
+    case 'reorder': reorderModal(); break;
+    case 'lsort': S.listSort = a.dataset.c; try { localStorage.setItem('jukenListSort', S.listSort); } catch (_) { } render(); break;
+    case 'romv': roMove(a); break;
+    case 'rodate': roByDate(); break;
+    case 'rosave': await saveOrder(); break;
     case 'printgo': { const p = a.dataset.p; closeModal(); printCalendar(p); break; }
     case 'calmode': S.calMode = a.dataset.m; S.lastView = null; render(); break;
     case 'month': S.month = a.dataset.m; render(); break;
@@ -1373,8 +1513,7 @@ document.addEventListener('click', async ev => {
 document.addEventListener('change', ev => {
   const c = ev.target.closest('[data-chg]'); if (!c) return;
   const k = c.dataset.chg;
-  if (k === 'showPast') { S.showPast = c.checked; render(); }
-  else if (k === 'qArea') { S.qArea = c.value; renderAddResults(); }
+  if (k === 'qArea') { S.qArea = c.value; renderAddResults(); }
   else if (k === 'qMode') { S.qMode = c.value; renderAddResults(); }
   else if (k === 'qKind') { S.qKind = c.value; const m = document.querySelector('[data-chg=qMode]'); if (m) m.hidden = S.qKind === 'koku'; renderAddResults(); }
   else if (k === 'qShz') { S.qShz = c.checked; renderAddResults(); }
