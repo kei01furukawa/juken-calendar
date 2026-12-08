@@ -159,6 +159,8 @@ table.grid tr.unreg .nm{color:#9aa3ae}
 .robtn button{width:42px;height:36px;border:1px solid #c9d2df;border-radius:8px;background:#f7f9fc;font-size:15px;cursor:pointer;color:#1f3b63;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .robtn button:disabled{opacity:.25;cursor:default}
 .ordernote{margin:-2px 0 6px}
+.stunav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.stunav .btn{min-width:130px;padding:8px 12px;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #modal .mbox{background:#fff;border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;z-index:60;pointer-events:none}
 #toast.on{opacity:.95}
@@ -798,7 +800,9 @@ function render() {
   if (saved.q !== undefined && P.querySelector('#q')) S.q = saved.q;
   if (act) { const i = P.querySelector('#' + act.id); if (i) { i.focus(); try { i.setSelectionRange(act.s, act.e); } catch (_) { } } }
   const cw = P.querySelector('.calwrap');
-  if (cw) { if (keepScroll !== null && S.lastView === S.tab + S.sub + S.target + S.cls) cw.scrollLeft = keepScroll; else scrollToFocus(cw); }
+  // 前後の生徒へ移ったときは、横の位置（見ていた日付）をそのまま保つ
+  if (cw) { if (keepScroll !== null && (S.lastView === S.tab + S.sub + S.target + S.cls || S.navKeep)) cw.scrollLeft = keepScroll; else scrollToFocus(cw); }
+  S.navKeep = false;
   S.lastView = S.tab + S.sub + S.target + S.cls;
   if (S.tab === 'add' || (S.tab === 'stu' && S.sub === 'add')) renderAddResults();
 }
@@ -1218,10 +1222,16 @@ function staffStudentView() {
   if (!S.target || +S.target[1] !== S.cls) S.target = list.find(s => !s._new)?.hrno || list[0].hrno;
   const opts = list.map(s => `<option value="${s.hrno}" ${S.target === s.hrno ? 'selected' : ''}>${s.hrno} ${esc(s.name || '（未登録）')}${(s.entries || []).length ? '　' + s.entries.length + '件' : ''}</option>`).join('');
   const t = targetDoc();
+  // 前後の生徒：登録のある生徒（教員が入力した生徒を含む）だけを、同じ組の番号順にたどる
+  const nav = list.filter(s => !s._new || s.hrno === S.target);
+  const pos = nav.findIndex(s => s.hrno === S.target), prev = nav[pos - 1], next = nav[pos + 1];
+  const navBtn = (s, label, cls) => `<button class="btn sub ${cls}" data-act="stunav" data-h="${s ? s.hrno : ''}" ${s ? `title="${s.hrno} ${esc(s.name || '')}"` : 'disabled title="この組にはもういません"'}>${label}</button>`;
+  const navBar = `<div class="stunav">${navBtn(prev, '◀ 前の生徒へ', 'prev')}<span class="muted small">${t._new ? '未登録の番号' : `${pos + 1} / ${nav.length}人`}</span>${navBtn(next, '次の生徒へ ▶', 'next')}</div>`;
   const subs = [['cal', 'カレンダー'], ['list', '日付順'], ['add', '入試を追加'], ['entries', '登録一覧']];
   let body = '';
   if (S.sub === 'cal') body = calView(t); else if (S.sub === 'list') body = listView(t); else if (S.sub === 'add') body = addView(); else body = entriesView(t);
   return `<div class="card"><div class="row">${classSelect()}<select data-chg="target" class="grow" style="max-width:360px">${opts}</select></div>
+    ${navBar}
     <div class="row" style="margin-top:10px"><b style="font-size:16px">${t.hrno}　${esc(t.name || '（氏名未登録）')}</b><span class="pill">${statusOf(t)}</span>
     <span class="grow"></span><button class="btn sm sub" data-act="rename">氏名を直す</button>${!t._new && t.uid ? '<button class="btn sm warn" data-act="reset">登録をリセット</button>' : ''}${S.role === 'admin' && !t._new ? '<button class="btn sm warn" data-act="wipe">登録と入試を削除</button>' : ''}</div>
     ${t.updatedBy ? `<div class="muted small">最終更新：${t.updatedBy === 'self' ? '本人' : t.updatedBy === 'admin' ? 'データ更新' : '教員'}</div>` : ''}</div>
@@ -1492,6 +1502,12 @@ document.addEventListener('click', async ev => {
     case 'detail': detailModal(k); break;
     case 'print': printConfirm(); break;
     case 'reorder': reorderModal(); break;
+    case 'stunav': {
+      if (!a.dataset.h) break;
+      S.target = a.dataset.h; S.selDay = null; S.navKeep = true; render();
+      if (S.sub === 'add') { const n = targetDoc(); toast(`${n.hrno} ${n.name || '（氏名未登録）'} に切り替えました`); }
+      break;
+    }
     case 'lsort': S.listSort = a.dataset.c; try { localStorage.setItem('jukenListSort', S.listSort); } catch (_) { } render(); break;
     case 'romv': roMove(a); break;
     case 'rodate': roByDate(); break;
