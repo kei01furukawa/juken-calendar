@@ -33,8 +33,8 @@ input.w100{width:100%}
 .btn.warn{background:#fff;color:var(--danger);border-color:var(--danger)}
 .btn.sm{padding:4px 10px;font-size:13px}
 .btn[disabled]{opacity:.5;cursor:default}
-.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line);margin-bottom:12px}
-.tabs button{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px;white-space:nowrap;font-size:14px}
+.tabs{display:flex;gap:4px;overflow-x:auto;overflow-y:hidden;box-shadow:inset 0 -2px 0 var(--line);margin-bottom:12px}
+.tabs button{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:0;white-space:nowrap;font-size:14px}
 .tabs button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:700}
 .subtabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
 .subtabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;cursor:pointer;font-size:13px}
@@ -867,11 +867,15 @@ function focusDate() {
   const next = es.flatMap(e => entryEvents(e).map(x => x.date)).filter(d => inRange(d) && d >= today).sort()[0];
   return next || (inRange(today) ? today : CONFIG.start);
 }
-function scrollToFocus(cw) {
-  const th = cw.querySelector(`th[data-d="${addDays(focusDate(), -3)}"]`) || cw.querySelector(`th[data-d="${focusDate()}"]`);
+// 指定した日の列を、名前の列のすぐ右（左端）に出す
+function scrollCalTo(cw, d, smooth) {
+  const th = cw.querySelector(`thead th[data-d="${d}"]`); if (!th) return false;
   const lab = cw.querySelector('.lab, .nm');
-  if (th) cw.scrollLeft = Math.max(0, th.offsetLeft - (lab ? lab.offsetWidth : 0));
+  const left = Math.max(0, Math.round(cw.scrollLeft + th.getBoundingClientRect().left - cw.getBoundingClientRect().left - cw.clientLeft - (lab ? lab.offsetWidth : 0)));
+  if (smooth) cw.scrollTo({ left, behavior: 'smooth' }); else cw.scrollLeft = left;
+  return true;
 }
+function scrollToFocus(cw) { scrollCalTo(cw, addDays(focusDate(), -3)) || scrollCalTo(cw, focusDate()); }
 
 const legendHTML = () => `<div class="legend">${Object.keys(MARKS).map(t => `<span>${mk(t)} ${MARK_NAMES[t]}</span>`).join('')}<span><span class="mk" style="outline:2px solid #e02424">試</span> 試験日の重なり</span><span>※書類の郵送期限は募集要項で確認</span></div>`;
 
@@ -1573,7 +1577,7 @@ document.addEventListener('click', async ev => {
     case 'month': S.month = a.dataset.m; render(); break;
     case 'mprev': case 'mnext': { const i = CAL_MONTHS.indexOf(S.month) + (a.dataset.act === 'mnext' ? 1 : -1); if (i >= 0 && i < CAL_MONTHS.length) { S.month = CAL_MONTHS[i]; render(); } break; }
     case 'day': S.selDay = a.dataset.d; render(); break;
-    case 'jump': { const cw = document.querySelector('.calwrap'); const th = cw && cw.querySelector(`th[data-d="${a.dataset.d}"]`); const lab = cw && cw.querySelector('.lab, .nm'); if (th) cw.scrollTo({ left: Math.max(0, th.offsetLeft - (lab ? lab.offsetWidth : 0)), behavior: 'smooth' }); break; }
+    case 'jump': { const cw = document.querySelector('.calwrap'); if (cw) scrollCalTo(cw, a.dataset.d, true); break; }
     case 'pw': await changePw(); break;
     case 'reset': await resetStudent(); break;
     case 'rename': await renameStudent(); break;
