@@ -480,6 +480,13 @@ const db = getFirestore(app);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
+// Firestoreの時刻（Timestamp）を「12/9(水) 13:25」に。保存直後でまだ時刻がないときは空
+function fmtDT(ts) {
+  if (!ts) return '';
+  const d = typeof ts.toDate === 'function' ? ts.toDate() : (typeof ts === 'string' ? new Date(ts) : (ts.seconds ? new Date(ts.seconds * 1000) : null));
+  if (!d || isNaN(d)) return '';
+  return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const isoOf = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return isoOf(d); };
@@ -1237,7 +1244,8 @@ function staffStudentView() {
   const nav = list.filter(s => !s._new || s.hrno === S.target);
   const pos = nav.findIndex(s => s.hrno === S.target), prev = nav[pos - 1], next = nav[pos + 1];
   const navBtn = (s, arrow, word, cls) => `<button class="btn sub ${cls}" data-act="stunav" data-h="${s ? s.hrno : ''}" aria-label="${word}" ${s ? `title="${word}：${s.hrno} ${esc(s.name || '')}"` : 'disabled title="この組にはもういません"'}>${cls === 'prev' ? arrow + '<span class="lg2">' + word + '</span>' : '<span class="lg2">' + word + '</span>' + arrow}</button>`;
-  const who = t.updatedBy ? `<span class="lg2">・最終更新：${t.updatedBy === 'self' ? '本人' : t.updatedBy === 'admin' ? 'データ更新' : '教員'}</span>` : '';
+  const at = fmtDT(t.updatedAt);
+  const who = t.updatedBy ? `<span class="lg2">・最終更新：${t.updatedBy === 'self' ? '本人' : t.updatedBy === 'admin' ? 'データ更新' : '教員'}${at ? ' ' + at : ''}</span>` : '';
   const subs = [['cal', 'カレンダー'], ['list', '日付順'], ['add', '入試を追加'], ['entries', '登録一覧']];
   let body = '';
   if (S.sub === 'cal') body = calView(t); else if (S.sub === 'list') body = listView(t); else if (S.sub === 'add') body = addView(); else body = entriesView(t);
@@ -1431,7 +1439,8 @@ async function saveImport() {
     });
     for (let i = 0; i < upd.length; i += N) {
       const b = writeBatch(db);
-      upd.slice(i, i + N).forEach(([h, es]) => b.update(doc(db, 'students', h), { entries: es, updatedAt: serverTimestamp(), updatedBy: 'admin' }));
+      // 日程だけを新しくし、「最終更新」（人が最後に変えた日時）は変えない
+      upd.slice(i, i + N).forEach(([h, es]) => b.update(doc(db, 'students', h), { entries: es }));
       await b.commit();
     }
     bar.style.width = '100%';
