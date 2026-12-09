@@ -110,7 +110,7 @@ table.cal .sch{font-size:11px;font-weight:600;white-space:normal;line-height:1.1
 /* リスト */
 .ltbl{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;background:#fff;border:1px solid var(--line);border-radius:10px;margin:8px 0;font-size:14px}
 .ltbl col.c-u{width:36%}
-.ltbl th{background:#f7f9fc;border-bottom:1px solid var(--line);padding:0;font-size:13px;position:sticky;top:0;z-index:1}
+.ltbl th{background:#f7f9fc;border-bottom:1px solid var(--line);padding:0;font-size:13px;position:sticky;top:var(--stickH,0px);z-index:1}
 .ltbl th:first-child{border-top-left-radius:10px}.ltbl th:last-child{border-top-right-radius:10px}
 .ltbl th button{display:block;width:100%;border:0;background:none;padding:9px 4px;cursor:pointer;color:var(--pri);font-weight:600;text-decoration:underline dotted;text-underline-offset:3px;-webkit-tap-highlight-color:transparent}
 .ltbl th.on{background:#dde8f8}.ltbl th.on button{text-decoration:none}
@@ -167,6 +167,13 @@ table.grid tr.unreg .nm{color:#9aa3ae}
 .stunav .btn{padding:7px 12px;-webkit-tap-highlight-color:transparent;touch-action:manipulation;white-space:nowrap}
 .stuhead .navcount{white-space:nowrap}
 .stuhead .pill{margin:0;white-space:nowrap}
+.stuhead.one{position:sticky;top:0;z-index:20;transition:box-shadow .15s}
+.stuhead.one.stuck{box-shadow:0 3px 10px rgba(20,30,45,.18);border-top-left-radius:0;border-top-right-radius:0}
+.stumini{position:fixed;top:0;left:0;right:0;z-index:25;background:#fff;border-bottom:1px solid var(--line);box-shadow:0 3px 10px rgba(20,30,45,.18);transform:translateY(-110%);visibility:hidden;transition:transform .15s,visibility .15s}
+.stumini.show{transform:none;visibility:visible}
+.stumini .in{max-width:1280px;margin:0 auto;padding:6px 12px;display:flex;align-items:center;gap:10px}
+.stumini .mnm{flex:1;text-align:center;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stumini .btn{padding:7px 12px;white-space:nowrap;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #modal .mbox{background:#fff;border-radius:12px;max-width:560px;width:100%;max-height:90vh;overflow:auto;padding:18px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2933;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;z-index:60;pointer-events:none}
 #toast.on{opacity:.95}
@@ -179,7 +186,8 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .stuhead .stusel{width:auto;flex:1;min-width:0;font-size:14px}
   .stuhead .sh2{min-width:0;width:100%;flex-wrap:wrap;gap:6px}
   .stunav .btn{padding:7px 14px}
-  .stuhead .lg2{display:none}
+  .stuhead .lg2,.stumini .lg2{display:none}
+  .stumini .btn{padding:7px 16px}
   main{padding:8px}
   table.cal .lab{min-width:112px;max-width:112px;font-size:10.5px;padding:2px 4px}
   table.cal th,table.cal td{min-width:28px}
@@ -823,7 +831,34 @@ function render() {
   S.navKeep = false;
   S.lastView = S.tab + S.sub + S.target + S.cls;
   if (S.tab === 'add' || (S.tab === 'stu' && S.sub === 'add')) renderAddResults();
+  layoutStick();
 }
+// --- 生徒の表示を浮かせる（教員の生徒別） ---
+// 上部が1段に収まるときは上部をそのまま上に固定。2段に折り返すとき（幅の狭いPC・スマホ）は、上部が隠れたら細い帯を出す
+function layoutStick() {
+  const P = $('#panel'), h = P && P.querySelector('.stuhead');
+  if (!h) { if (P) P.style.setProperty('--stickH', '0px'); return; }
+  const a = h.querySelector('.sh1'), b = h.querySelector('.sh2');
+  const one = b.getBoundingClientRect().top < a.getBoundingClientRect().bottom - 4;
+  h.classList.toggle('one', one);
+  updateStick();
+}
+function updateStick() {
+  const P = $('#panel'), h = P && P.querySelector('.stuhead'), m = P && P.querySelector('#stumini');
+  if (!h || !m) return;
+  if (h.classList.contains('one')) {
+    m.classList.remove('show'); m.setAttribute('aria-hidden', 'true');
+    h.classList.toggle('stuck', h.getBoundingClientRect().top <= 0.5 && window.scrollY > 0);
+    P.style.setProperty('--stickH', h.offsetHeight + 'px');
+  } else {
+    h.classList.remove('stuck');
+    const show = h.getBoundingClientRect().bottom < 0;
+    m.classList.toggle('show', show); m.setAttribute('aria-hidden', show ? 'false' : 'true');
+    P.style.setProperty('--stickH', show ? m.offsetHeight + 'px' : '0px');
+  }
+}
+window.addEventListener('scroll', updateStick, { passive: true });
+window.addEventListener('resize', () => { clearTimeout(layoutStick._t); layoutStick._t = setTimeout(layoutStick, 120); });
 function focusDate() {
   const today = todayISO();
   let es = [];
@@ -1243,7 +1278,7 @@ function staffStudentView() {
   // 前後の生徒：登録のある生徒（教員が入力した生徒を含む）だけを、同じ組の番号順にたどる
   const nav = list.filter(s => !s._new || s.hrno === S.target);
   const pos = nav.findIndex(s => s.hrno === S.target), prev = nav[pos - 1], next = nav[pos + 1];
-  const navBtn = (s, arrow, word, cls) => `<button class="btn sub ${cls}" data-act="stunav" data-h="${s ? s.hrno : ''}" aria-label="${word}" ${s ? `title="${word}：${s.hrno} ${esc(s.name || '')}"` : 'disabled title="この組にはもういません"'}>${cls === 'prev' ? arrow + '<span class="lg2">' + word + '</span>' : '<span class="lg2">' + word + '</span>' + arrow}</button>`;
+  const navBtn = (s, arrow, word, cls, extra = '') => `<button class="btn sub ${cls} ${extra}" data-act="stunav" data-h="${s ? s.hrno : ''}" aria-label="${word}" ${s ? `title="${word}：${s.hrno} ${esc(s.name || '')}"` : 'disabled title="この組にはもういません"'}>${cls === 'prev' ? arrow + '<span class="lg2">' + word + '</span>' : '<span class="lg2">' + word + '</span>' + arrow}</button>`;
   const at = fmtDT(t.updatedAt);
   const who = t.updatedBy ? `<span class="lg2">・最終更新：${t.updatedBy === 'self' ? '本人' : t.updatedBy === 'admin' ? 'データ更新' : '教員'}${at ? ' ' + at : ''}</span>` : '';
   const subs = [['cal', 'カレンダー'], ['list', '日付順'], ['add', '入試を追加'], ['entries', '登録一覧']];
@@ -1254,6 +1289,7 @@ function staffStudentView() {
       <span class="stunav">${navBtn(prev, '◀', '前の生徒へ', 'prev')}${navBtn(next, '▶', '次の生徒へ', 'next')}</span></div>
     <div class="sh2"><span class="muted small navcount">${t._new ? '未登録の番号' : `${pos + 1} / ${nav.length}人`}</span><span class="pill">${statusOf(t)}${who}</span>
       <span class="grow"></span><button class="btn sm sub" data-act="rename">氏名を直す</button>${!t._new && t.uid ? '<button class="btn sm warn" data-act="reset"><span><span class="lg2">登録を</span>リセット</span></button>' : ''}${S.role === 'admin' && !t._new ? '<button class="btn sm warn" data-act="wipe"><span><span class="lg2">登録と入試を</span>削除</span></button>' : ''}</div></div>
+    <div id="stumini" class="stumini" aria-hidden="true"><div class="in">${navBtn(prev, '◀', '前の生徒へ', 'prev', 'mini')}<span class="mnm">${t.hrno} ${esc(t.name || '（氏名未登録）')}</span><span class="muted small mcount">${t._new ? '未登録' : `${pos + 1} / ${nav.length}人`}</span>${navBtn(next, '▶', '次の生徒へ', 'next', 'mini')}</div></div>
     <div class="subtabs">${subs.map(([k, n]) => `<button data-sub="${k}" class="${S.sub === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}`;
 }
 async function resetStudent() {
