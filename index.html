@@ -159,6 +159,24 @@ table.grid tr.unreg .nm{color:#9aa3ae}
 .robtn button{width:42px;height:36px;border:1px solid #c9d2df;border-radius:8px;background:#f7f9fc;font-size:15px;cursor:pointer;color:#1f3b63;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .robtn button:disabled{opacity:.25;cursor:default}
 .ordernote{margin:-2px 0 6px}
+.cmbar{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid #c9d6ea;border-radius:8px;padding:6px 10px;margin:4px 0 8px;font-size:13px;min-width:0}
+.cmbar .cmtx{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmbar .btn{flex:none}
+.cmic{font-size:14px;flex:none}
+.cmwho{font-weight:700;white-space:nowrap;flex:none}
+.cmat{font-size:12px;white-space:nowrap;flex:none}
+.cmnew,.cmwait{flex:none;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:700;white-space:nowrap}
+.cmnew{background:#fde8e8;color:#b3261e}
+.cmwait{background:#fff4c2;color:#7a5a00}
+.cmbox{background:#fff;border:1px solid #c9d6ea;border-radius:8px;padding:8px 10px;margin:4px 0 8px}
+.cmit{padding:6px 2px;border-bottom:1px solid #eef1f5}
+.cmit:last-child{border-bottom:0}
+.cmit.tch .cmwho{color:var(--pri)}
+.cmhd{display:flex;align-items:center;gap:8px}
+.cmdel{margin-left:auto;border:0;background:none;color:var(--muted);font-size:12px;cursor:pointer;text-decoration:underline}
+.cmbody{white-space:pre-wrap;word-break:break-word;font-size:14px;margin-top:2px}
+.cmform{border-top:1px solid #e3e7ee;margin-top:6px;padding-top:8px}
+.cmform textarea{width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9d2df;border-radius:6px;resize:vertical;margin-bottom:6px}
 .stuhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
 .stuhead .sh1{display:flex;align-items:center;gap:8px}
 .stuhead .sh2{display:flex;align-items:center;gap:8px;flex:1 0 auto;min-width:max-content}
@@ -187,6 +205,9 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
   .stuhead .sh2{min-width:0;width:100%;flex-wrap:wrap;gap:6px}
   .stunav .btn{padding:7px 14px}
   .stuhead .lg2,.stumini .lg2{display:none}
+  .cmbar{flex-wrap:wrap;row-gap:4px}
+  .cmbar .cmtx{flex-basis:100%;order:5}
+  .cmbar .btn{order:6;margin-left:auto}
   .stumini .btn{padding:7px 16px}
   main{padding:8px}
   table.cal .lab{min-width:112px;max-width:112px;font-size:10.5px;padding:2px 4px}
@@ -448,7 +469,7 @@ footer.foot{max-width:1280px;margin:8px auto 30px;padding:0 12px;color:var(--mut
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
   updatePassword, reauthenticateWithCredential, EmailAuthProvider } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot, collection, writeBatch, serverTimestamp }
+import { getFirestore, doc, getDoc, getDocs, setDoc, updateDoc, onSnapshot, collection, writeBatch, serverTimestamp }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
 // ===== 設定 =====
@@ -654,7 +675,7 @@ function roleOf(email) {
   if (m && m[2] === CONFIG.studentDomain) return 'student';
   return null;
 }
-function clearSubs() { S.unsubs.forEach(u => { try { u(); } catch (_) { } }); S.unsubs = []; }
+function clearSubs() { S.unsubs.forEach(u => { try { u(); } catch (_) { } }); S.unsubs = []; stopComments(); }
 
 onAuthStateChanged(auth, async user => {
   if (S.registering) return;
@@ -818,7 +839,7 @@ function render() {
     else if (S.tab === 'set') h = settingsView();
   }
   // 再描画しても、入力中の文字・カーソル位置を失わないようにする
-  const saved = {}; P.querySelectorAll('input[id]').forEach(i => { if (i.type !== 'file' && i.type !== 'checkbox') saved[i.id] = i.value; });
+  const saved = {}; P.querySelectorAll('input[id], textarea[id]').forEach(i => { if (i.type !== 'file' && i.type !== 'checkbox') saved[i.id] = i.value; });
   const ae = document.activeElement && P.contains(document.activeElement) && document.activeElement.id ? document.activeElement : null;
   const act = ae ? { id: ae.id, s: ae.selectionStart, e: ae.selectionEnd } : null;
   P.innerHTML = h;
@@ -894,9 +915,71 @@ function calView(t) {
   const orderNote = wide && es.length > 1 ? `<div class="muted small ordernote">並び順：${hasCustomOrder(es) ? '並べ替えた順（あとから追加した入試は下に入ります）' : '試験日の早い順'}</div>` : '';
   return `${empty}<div class="row" style="justify-content:space-between">${calModeBar()}<div class="row">${wide && es.length > 1 ? '<button class="btn sm sub" data-act="reorder">並べ替え</button>' : ''}<button class="btn sm sub" data-act="print">印刷</button></div></div>
     ${legendHTML()}${orderNote}
+    ${commentStrip(t)}
     ${confDays.length ? `<div class="err">試験日が重なっている日があります（赤枠）：${confDays.map(fmt).join('、')}</div>` : ''}
     ${S.calMode === 'month' ? monthView(es, conf) : wideView(es, conf)}`;
 }
+// --- コメント（生徒と教員のやり取り）。students/{h}/comments に1件ずつ ---
+const tsMs = ts => { if (!ts) return 0; if (typeof ts.toMillis === 'function') return ts.toMillis(); if (typeof ts.toDate === 'function') return ts.toDate().getTime(); if (typeof ts === 'string') return Date.parse(ts) || 0; return ts.seconds ? ts.seconds * 1000 : 0; };
+const CM_MAX = 500;
+function stopComments() { if (S.cm && S.cm.un) { try { S.cm.un(); } catch (_) { } } S.cm = null; }
+function ensureComments(h) {
+  if (S.cm && S.cm.h === h) return S.cm;
+  stopComments();
+  const cm = S.cm = { h, list: [], ready: false, open: false, err: '' };
+  cm.un = onSnapshot(collection(db, 'students', h, 'comments'), qs => {
+    if (S.cm !== cm) return;
+    cm.list = qs.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).sort((a, b) => tsMs(a.at) - tsMs(b.at));
+    cm.ready = true; cm.err = ''; render(); if (cm.open) markSeen();
+  }, e => { if (S.cm !== cm) return; cm.err = errText(e); render(); });
+  return cm;
+}
+const lastTeacherAt = cm => Math.max(0, ...cm.list.filter(c => c.by === 'teacher').map(c => tsMs(c.at)));
+// 生徒：まだ見ていない教員のコメントがあるか
+function cmHasNew(cm) { return S.role === 'student' && lastTeacherAt(cm) > Math.max(tsMs(S.me && S.me.cSeenAt), S.cmSeenLocal || 0); }
+async function markSeen() {
+  const cm = S.cm; if (!cm || S.role !== 'student' || !cmHasNew(cm)) return;
+  S.cmSeenLocal = Date.now();
+  try { await updateDoc(doc(db, 'students', S.hrno), { cSeenAt: serverTimestamp() }); } catch (_) { }
+  render();
+}
+function cmWho(c) { return c.by === 'teacher' ? '教員' : (S.role === 'student' ? 'あなた' : '本人'); }
+function commentStrip(t) {
+  if (!t || t._new) return '';
+  const cm = ensureComments(t.hrno);
+  const n = cm.list.length, last = cm.list[n - 1];
+  if (!cm.open) {
+    const mark = cmHasNew(cm) ? '<span class="cmnew">新着</span>' : (S.role !== 'student' && last && last.by === 'self' ? '<span class="cmwait">返信待ち</span>' : '');
+    const body = !cm.ready ? '<span class="muted">読み込み中…</span>' : (last ? `<span class="cmwho">${cmWho(last)}</span><span class="muted cmat">${fmtDT(last.at)}</span><span class="cmtx">${esc(last.text)}</span>` : '<span class="muted cmtx">コメントはまだありません</span>');
+    return `<div class="cmbar"><span class="cmic" aria-hidden="true">💬</span>${body}${mark}<button class="btn sm sub" data-act="cmopen">${n ? `すべて見る・書く（${n}件）` : '書く'}</button></div>${cm.err ? `<div class="err small">${esc(cm.err)}</div>` : ''}`;
+  }
+  const canDel = c => S.role !== 'student' || c.by === 'self';
+  const items = cm.list.map(c => `<div class="cmit ${c.by === 'teacher' ? 'tch' : ''}"><div class="cmhd"><span class="cmwho">${cmWho(c)}</span><span class="muted cmat">${fmtDT(c.at)}</span>${canDel(c) ? `<button class="cmdel" data-act="cmdel" data-id="${esc(c.id)}">削除</button>` : ''}</div><div class="cmbody">${esc(c.text)}</div></div>`).join('');
+  return `<div class="cmbox"><div class="cmlist">${items || '<div class="muted small">コメントはまだありません。</div>'}</div>
+    <div class="cmform"><textarea id="cm-text-${t.hrno}" rows="2" maxlength="${CM_MAX}" placeholder="コメントを書く（${CM_MAX}字まで）"></textarea>
+      <div class="row" style="justify-content:space-between"><span class="muted small">成績や家庭の事情などは書かないでください。${S.role === 'student' ? '書いたコメントは担任などの先生が見られます。' : '生徒本人が見られます。'}</span>
+      <span class="row"><button class="btn sub" data-act="cmclose">閉じる</button><button class="btn" data-act="cmsend">送信</button></span></div></div>
+    ${cm.err ? `<div class="err small">${esc(cm.err)}</div>` : ''}</div>`;
+}
+async function sendComment() {
+  const cm = S.cm; if (!cm) return;
+  const ta = $('#cm-text-' + cm.h); if (!ta) return;
+  const text = ta.value.replace(/\s+$/, '').replace(/^\s+/, '');
+  if (!text) { toast('コメントを入力してください'); return; }
+  if (text.length > CM_MAX) { toast(`${CM_MAX}字以内にしてください`); return; }
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  try {
+    await setDoc(doc(db, 'students', cm.h, 'comments', id), { by: S.role === 'student' ? 'self' : 'teacher', text, at: serverTimestamp() });
+    ta.value = ''; toast('送信しました');
+  } catch (e) { toast(errText(e)); }
+}
+async function deleteComment(id) {
+  const cm = S.cm; if (!cm) return;
+  if (!confirm('このコメントを削除しますか？（元に戻せません）')) return;
+  try { const b = writeBatch(db); b.delete(doc(db, 'students', cm.h, 'comments', id)); await b.commit(); toast('削除しました'); }
+  catch (e) { toast(errText(e)); }
+}
+
 function jumpBar() {
   const today = todayISO();
   return `<div class="row jump">${CAL_MONTHS.map(m => `<button class="btn sm sub" data-act="jump" data-d="${m}-01">${+m.slice(5)}月</button>`).join('')}${inRange(today) ? `<button class="btn sm sub" data-act="jump" data-d="${today}">今日</button>` : ''}</div>`;
@@ -1309,12 +1392,14 @@ async function resetStudent() {
 }
 async function wipeStudent() {
   const t = targetDoc();
-  if (!confirm(`${t.hrno} ${t.name} の登録と、登録した入試をすべて削除します。元に戻せません。\n（テストで作った登録の片付けなどに使います）よろしいですか？`)) return;
+  if (!confirm(`${t.hrno} ${t.name} の登録と、登録した入試・コメントをすべて削除します。元に戻せません。\n（テストで作った登録の片付けなどに使います）よろしいですか？`)) return;
   try {
     const g = await getGen(t.hrno);
+    const cs = await getDocs(collection(db, 'students', t.hrno, 'comments'));
     const b = writeBatch(db);
     b.set(doc(db, 'gens', t.hrno), { gen: String(Number(g) + 1) });
     b.delete(doc(db, 'students', t.hrno));
+    cs.forEach(c => b.delete(doc(db, 'students', t.hrno, 'comments', c.id))); // 文書を消しても下のコメントは残るため
     await b.commit(); toast('削除しました');
   } catch (e) { toast(errText(e)); }
 }
@@ -1562,6 +1647,10 @@ document.addEventListener('click', async ev => {
     case 'detail': detailModal(k); break;
     case 'print': printConfirm(); break;
     case 'reorder': reorderModal(); break;
+    case 'cmopen': if (S.cm) { S.cm.open = true; render(); markSeen(); const ta = $('#cm-text-' + S.cm.h); if (ta) ta.focus({ preventScroll: true }); } break;
+    case 'cmclose': if (S.cm) { S.cm.open = false; render(); } break;
+    case 'cmsend': await sendComment(); break;
+    case 'cmdel': await deleteComment(a.dataset.id); break;
     case 'stunav': {
       if (!a.dataset.h) break;
       S.target = a.dataset.h; S.selDay = null; S.navKeep = true; render();
